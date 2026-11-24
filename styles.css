@@ -111,6 +111,46 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
+.name-block {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+
+.center-column .name-block .memo-title {
+  flex: none;
+  width: 100%;
+  line-height: 1.15;
+}
+
+.name-role {
+  display: none;
+  align-items: center;
+  gap: 4px;
+  margin: 3px 0 0;
+  color: #e7c56a;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: .01em;
+  line-height: 1;
+}
+
+.crown {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+
+.name-row.has-role .name-block {
+  transform: translateY(-5px);
+}
+
+.name-row.has-role .name-role {
+  display: flex;
+}
+
 .photo-picker {
   position: relative;
   display: grid;
@@ -128,6 +168,68 @@ body {
 .photo-picker:hover {
   border-color: #738090;
   color: var(--text);
+}
+
+.photo-picker.story-ring,
+.photo-picker.story-ring:hover {
+  border-color: transparent;
+}
+
+.photo-picker.story-ring::before,
+.photo-picker.story-ring::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.photo-picker.story-ring::before {
+  z-index: 0;
+  inset: -6px;
+  background: conic-gradient(
+    from 0deg,
+    #8a6114 0deg,
+    #e2b84a 40deg,
+    #fff3c4 72deg,
+    #fff 92deg,
+    #ffe9a3 118deg,
+    #d4a017 170deg,
+    #8a6114 230deg,
+    #f0cb6a 300deg,
+    #8a6114 360deg
+  );
+  animation: story-spin 10s linear infinite, story-shine 4s ease-in-out infinite;
+}
+
+.photo-picker.story-ring::after {
+  z-index: 0;
+  inset: -2px;
+  background: var(--bg);
+}
+
+.photo-picker.story-ring img,
+.photo-picker.story-ring .photo-placeholder {
+  position: relative;
+  z-index: 1;
+}
+
+@keyframes story-spin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes story-shine {
+  0%, 100% {
+    filter: brightness(.78) saturate(.95);
+    box-shadow: 0 0 3px rgba(212, 175, 55, .28);
+  }
+  50% {
+    filter: brightness(1.4) saturate(1.15);
+    box-shadow: 0 0 8px rgba(255, 232, 160, .95), 0 0 16px rgba(212, 175, 55, .42);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .photo-picker.story-ring::before { animation: none; }
 }
 
 .photo-picker input {

@@ -570,10 +570,19 @@ document.querySelectorAll(".memo").forEach((memo) => {
   const photoInput = memo.querySelector(".photo-input");
   const photoPicker = memo.querySelector(".photo-picker");
   const photoPreview = memo.querySelector(".photo-preview");
+
+  function syncStoryRing() {
+    if (!photoPicker) return;
+    const name = title.value.trim().toLowerCase();
+    const isShimizu = name === "shimizu" || name === "시미즈";
+    photoPicker.classList.toggle("story-ring", isShimizu);
+    photoPicker.closest(".name-row")?.classList.toggle("has-role", isShimizu);
+  }
   const previousMemo = index === "0" ? readJson("simple-memo") : {};
   const saved = readJson(localKey, previousMemo);
 
   title.value = saved.title || "";
+  syncStoryRing();
   if (saved.contentHtml) {
     setEditorValue(content, saved.contentHtml);
   } else {
@@ -594,6 +603,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
     set: (value) => {
       if (document.activeElement !== title) title.value = value;
       saveLocalMemo();
+      syncStoryRing();
     }
   });
 
@@ -610,6 +620,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
   title.addEventListener("input", () => {
     saveLocalMemo();
+    syncStoryRing();
     scheduleSave(`memo-${index}-title`, title.value);
   });
 
