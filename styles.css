@@ -128,18 +128,19 @@ body {
 .name-role {
   display: none;
   align-items: center;
-  gap: 4px;
-  margin: 3px 0 0;
-  color: #e7c56a;
-  font-size: 12px;
-  font-weight: 650;
-  letter-spacing: .01em;
+  gap: 5px;
+  margin: 4px 0 0;
+  color: #d9c48a;
+  font-size: 10px;
+  font-weight: 300;
+  letter-spacing: .16em;
   line-height: 1;
+  text-transform: uppercase;
 }
 
 .crown {
-  width: 15px;
-  height: 15px;
+  width: 11px;
+  height: 9px;
   flex: none;
 }
 
@@ -185,7 +186,7 @@ body {
 
 .photo-picker.story-ring::before {
   z-index: 0;
-  inset: -6px;
+  inset: -2.5px;
   background: conic-gradient(
     from 0deg,
     #8a6114 0deg,
@@ -203,7 +204,7 @@ body {
 
 .photo-picker.story-ring::after {
   z-index: 0;
-  inset: -2px;
+  inset: -1.5px;
   background: var(--bg);
 }
 
@@ -219,12 +220,12 @@ body {
 
 @keyframes story-shine {
   0%, 100% {
-    filter: brightness(.78) saturate(.95);
-    box-shadow: 0 0 3px rgba(212, 175, 55, .28);
+    filter: brightness(.92) saturate(1);
+    box-shadow: 0 0 2px rgba(212, 175, 55, .18);
   }
   50% {
-    filter: brightness(1.4) saturate(1.15);
-    box-shadow: 0 0 8px rgba(255, 232, 160, .95), 0 0 16px rgba(212, 175, 55, .42);
+    filter: brightness(1.22) saturate(1.05);
+    box-shadow: 0 0 4px rgba(255, 232, 160, .55);
   }
 }
 
