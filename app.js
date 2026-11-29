@@ -21,8 +21,11 @@ let saveSharedImage = null;
 let deleteSharedImage = null;
 const RICH_PREFIX = "<!--nap-rich-->";
 const imageCache = new Map();
+const pendingImageDrops = new Map();
+let imageCatalogReady = false;
 let selectedInlineImage = null;
 const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
+const IMAGE_RETENTION_MS = 60 * 24 * 60 * 60 * 1000;
 const expiringFieldIds = new Set([
   "daily",
   "memo-0-content",
@@ -167,12 +170,38 @@ function setEditorValue(editor, value) {
     editor.textContent = value;
   }
   hydrateEditorImages(editor);
+  dropMissingImages();
 }
 
 function hydrateEditorImages(root = document) {
   root.querySelectorAll("img[data-image-id]").forEach((image) => {
     const dataUrl = imageCache.get(image.dataset.imageId);
     if (dataUrl) image.src = dataUrl;
+  });
+}
+
+function dropMissingImages() {
+  document.querySelectorAll(".memo-content img[data-image-id]").forEach((image) => {
+    const imageId = image.dataset.imageId;
+    if (imageCache.has(imageId)) {
+      clearTimeout(pendingImageDrops.get(imageId));
+      pendingImageDrops.delete(imageId);
+      return;
+    }
+    if (!imageCatalogReady || pendingImageDrops.has(imageId)) return;
+
+    pendingImageDrops.set(imageId, setTimeout(() => {
+      pendingImageDrops.delete(imageId);
+      if (!imageCatalogReady || imageCache.has(imageId)) return;
+      const editors = new Set();
+      const selector = `img[data-image-id="${CSS.escape(imageId)}"]`;
+      document.querySelectorAll(selector).forEach((node) => {
+        const editor = node.closest(".memo-content");
+        node.remove();
+        if (editor) editors.add(editor);
+      });
+      editors.forEach((editor) => editor.dispatchEvent(new Event("input", { bubbles: true })));
+    }, 4000));
   });
 }
 
@@ -947,19 +976,29 @@ async function connectFirebase() {
         if (change.type === "removed") {
           imageCache.delete(change.doc.id);
           if (selectedInlineImage?.dataset.imageId === change.doc.id) clearSelectedImage();
-          document.querySelectorAll(`img[data-image-id="${change.doc.id}"]`)
-            .forEach((image) => image.remove());
+          const editors = new Set();
+          document.querySelectorAll(`img[data-image-id="${CSS.escape(change.doc.id)}"]`)
+            .forEach((image) => {
+              const editor = image.closest(".memo-content");
+              image.remove();
+              if (editor) editors.add(editor);
+            });
+          editors.forEach((editor) => editor.dispatchEvent(new Event("input", { bubbles: true })));
         } else {
           const imageData = change.doc.data();
           const createdAt = imageData.createdAt?.toMillis?.();
-          if (createdAt && Date.now() - createdAt >= RETENTION_MS) {
+          if (createdAt && Date.now() - createdAt >= IMAGE_RETENTION_MS) {
             deleteSharedImage(change.doc.id);
             continue;
           }
-          imageCache.set(change.doc.id, String(imageData.dataUrl || ""));
+          const dataUrl = String(imageData.dataUrl || "");
+          if (dataUrl) imageCache.set(change.doc.id, dataUrl);
+          else imageCache.delete(change.doc.id);
         }
       }
       hydrateEditorImages();
+      if (!snapshot.metadata.fromCache) imageCatalogReady = true;
+      dropMissingImages();
     }, (error) => {
       console.error(error);
       setStatus("공유 이미지 연결 오류", "error");
