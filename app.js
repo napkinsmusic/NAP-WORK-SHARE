@@ -150,6 +150,11 @@ function sanitizeRichHtml(html) {
       return;
     }
 
+    if (tag === "A") {
+      for (const child of node.childNodes) copyNode(child, parent);
+      return;
+    }
+
     const container = tag === "DIV" ? document.createElement("div") : parent;
     for (const child of node.childNodes) copyNode(child, container);
     if (container !== parent) parent.append(container);
@@ -171,6 +176,7 @@ function setEditorValue(editor, value) {
   }
   hydrateEditorImages(editor);
   dropMissingImages();
+  linkifyEditorUrls(editor);
 }
 
 function hydrateEditorImages(root = document) {
@@ -560,15 +566,230 @@ async function insertInlineImage(editor, range, source) {
   }
 }
 
+function trimUrlTail(value) {
+  let url = value;
+  while (/[.,;:!?]$/.test(url)) url = url.slice(0, -1);
+  if (url.endsWith(")") && !url.includes("(")) url = url.slice(0, -1);
+  if (url.endsWith("]") && !url.includes("[")) url = url.slice(0, -1);
+  return url;
+}
+
+function safeHref(raw) {
+  let value = String(raw || "").trim();
+  if (/^www\./i.test(value)) value = `https://${value}`;
+  if (!/^https?:\/\//i.test(value)) return "";
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return "";
+    if (!url.hostname || (!url.hostname.includes(".") && url.hostname !== "localhost")) return "";
+    return url.href;
+  } catch {
+    return "";
+  }
+}
+
+function createLink(href, label) {
+  const anchor = document.createElement("a");
+  anchor.setAttribute("href", href);
+  anchor.setAttribute("target", "_blank");
+  anchor.setAttribute("rel", "noopener noreferrer");
+  anchor.textContent = label;
+  return anchor;
+}
+
+function appendLinkifiedText(fragment, line) {
+  const pattern = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+  let last = 0;
+  for (const match of line.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    const raw = trimUrlTail(match[0]);
+    const href = safeHref(raw);
+    if (index > last) fragment.append(document.createTextNode(line.slice(last, index)));
+    if (href && raw) {
+      fragment.append(createLink(href, raw));
+      const tail = match[0].slice(raw.length);
+      if (tail) fragment.append(document.createTextNode(tail));
+    } else {
+      fragment.append(document.createTextNode(match[0]));
+    }
+    last = index + match[0].length;
+  }
+  if (last < line.length) fragment.append(document.createTextNode(line.slice(last)));
+}
+
+function linkifyTypedSpan(node, spanStart, spanText, moveCaret) {
+  if (!node?.isConnected || node.nodeType !== Node.TEXT_NODE) return false;
+  if (node.parentElement?.closest("a")) return false;
+  if (!spanText || node.data.slice(spanStart, spanStart + spanText.length) !== spanText) return false;
+
+  const pattern = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
+  const pieces = [];
+  let last = 0;
+  let found = false;
+  for (const match of spanText.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    const raw = trimUrlTail(match[0]);
+    const href = safeHref(raw);
+    if (!href || !raw) continue;
+    if (index > last) pieces.push(spanText.slice(last, index));
+    pieces.push(createLink(href, raw));
+    const tail = match[0].slice(raw.length);
+    if (tail) pieces.push(tail);
+    last = index + match[0].length;
+    found = true;
+  }
+  if (!found) return false;
+  if (last < spanText.length) pieces.push(spanText.slice(last));
+
+  const fragment = document.createDocumentFragment();
+  let lastPiece = null;
+  for (const piece of pieces) {
+    if (piece === "") continue;
+    lastPiece = typeof piece === "string" ? document.createTextNode(piece) : piece;
+    fragment.append(lastPiece);
+  }
+  if (!lastPiece) return false;
+
+  const range = document.createRange();
+  range.setStart(node, spanStart);
+  range.setEnd(node, spanStart + spanText.length);
+  range.deleteContents();
+  range.insertNode(fragment);
+
+  if (moveCaret && lastPiece.isConnected) {
+    const caret = document.createRange();
+    caret.setStartAfter(lastPiece);
+    caret.collapse(true);
+    const selection = window.getSelection();
+    selection?.removeAllRanges();
+    selection?.addRange(caret);
+  }
+  return true;
+}
+
+function linkifyEditorUrls(editor) {
+  if (!editor) return;
+  const nodes = [];
+  const walker = document.createTreeWalker(editor, NodeFilter.SHOW_TEXT);
+  let current = walker.nextNode();
+  while (current) {
+    if (!current.parentElement?.closest("a") && /(?:https?:\/\/|www\.)/i.test(current.data)) {
+      nodes.push(current);
+    }
+    current = walker.nextNode();
+  }
+  for (const node of nodes) {
+    if (node.isConnected) linkifyTypedSpan(node, 0, node.data, false);
+  }
+}
+
+function createTypingLinkTracker(editor) {
+  let node = null;
+  let start = 0;
+  let text = "";
+
+  function reset() {
+    node = null;
+    start = 0;
+    text = "";
+  }
+
+  function caretIsAtTypedEnd() {
+    const selection = window.getSelection();
+    if (!node || !selection?.rangeCount || !selection.isCollapsed) return false;
+    return selection.anchorNode === node && selection.anchorOffset === start + text.length;
+  }
+
+  function commit(moveCaret) {
+    if (!node || !text || !node.isConnected || !editor.contains(node)) {
+      reset();
+      return false;
+    }
+    const spanNode = node;
+    const spanStart = start;
+    const spanText = text;
+    reset();
+    return linkifyTypedSpan(spanNode, spanStart, spanText, moveCaret);
+  }
+
+  function noteInsert(data) {
+    if (!data) return false;
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !selection.isCollapsed) return commit(false);
+    const caretNode = selection.anchorNode;
+    const caretOffset = selection.anchorOffset;
+    if (
+      caretNode?.nodeType !== Node.TEXT_NODE
+      || !editor.contains(caretNode)
+      || caretNode.parentElement?.closest("a")
+    ) {
+      return commit(false);
+    }
+
+    const insertedStart = caretOffset - data.length;
+    if (insertedStart < 0 || caretNode.data.slice(insertedStart, caretOffset) !== data) {
+      return commit(false);
+    }
+
+    const continues = node === caretNode && start + text.length === insertedStart;
+    let spanNode = caretNode;
+    let spanStart = insertedStart;
+    let spanText = data;
+    if (continues) {
+      spanStart = start;
+      spanText = text + data;
+    } else if (node) {
+      commit(false);
+      const selectionAfter = window.getSelection();
+      if (!selectionAfter?.rangeCount || !selectionAfter.isCollapsed) return false;
+      const nodeAfter = selectionAfter.anchorNode;
+      const offsetAfter = selectionAfter.anchorOffset;
+      if (nodeAfter?.nodeType !== Node.TEXT_NODE || !editor.contains(nodeAfter)) return false;
+      const startAfter = offsetAfter - data.length;
+      if (startAfter < 0 || nodeAfter.data.slice(startAfter, offsetAfter) !== data) return false;
+      spanNode = nodeAfter;
+      spanStart = startAfter;
+      spanText = data;
+    }
+
+    const dataIsUrl = /^(?:https?:\/\/|www\.)\S+$/i.test(data);
+    if (!/\s/.test(spanText) && !dataIsUrl) {
+      node = spanNode;
+      start = spanStart;
+      text = spanText;
+      return false;
+    }
+
+    reset();
+    return linkifyTypedSpan(spanNode, spanStart, spanText, true);
+  }
+
+  function noteDelete() {
+    if (!node || !node.isConnected) return reset();
+    const selection = window.getSelection();
+    if (!selection?.rangeCount || !selection.isCollapsed || selection.anchorNode !== node) return reset();
+    const offset = selection.anchorOffset;
+    if (offset < start || offset > start + text.length) return reset();
+    const current = node.data.slice(start, offset);
+    if (!text.startsWith(current)) return reset();
+    const leftover = text.slice(current.length);
+    if (leftover && node.data.slice(offset, offset + leftover.length) === leftover) return reset();
+    text = current;
+    if (!text) reset();
+  }
+
+  return { reset, commit, noteInsert, noteDelete, caretIsAtTypedEnd };
+}
+
 function insertPlainText(editor, text) {
   const selection = window.getSelection();
-  const range = selection.rangeCount ? selection.getRangeAt(0) : null;
+  const range = selection?.rangeCount ? selection.getRangeAt(0) : null;
   const fragment = document.createDocumentFragment();
   const lines = text.replace(/\r/g, "").split("\n");
 
   lines.forEach((line, index) => {
     if (index) fragment.append(document.createElement("br"));
-    fragment.append(document.createTextNode(line));
+    appendLinkifiedText(fragment, line);
   });
 
   insertNodeAtRange(editor, range, fragment);
@@ -616,6 +837,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
     setEditorValue(content, saved.contentHtml);
   } else {
     content.textContent = saved.content || "";
+    linkifyEditorUrls(content);
   }
   let knownImageIds = getImageIds(content);
   let resizeState = null;
@@ -657,6 +879,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
   let handlingPaste = false;
   let lastImagePaste = 0;
   let ignoreNativeUntil = 0;
+  const urlTyping = createTypingLinkTracker(content);
 
   function editorRange() {
     return currentEditorRange(content) || (() => {
@@ -757,7 +980,16 @@ document.querySelectorAll(".memo").forEach((memo) => {
     attributeFilter: ["src"]
   });
 
-  content.addEventListener("input", () => {
+  content.addEventListener("input", (event) => {
+    if (event.inputType === "insertText" || event.inputType === "insertCompositionText") {
+      urlTyping.noteInsert(event.data || "");
+    } else if (
+      event.inputType === "deleteContentBackward"
+      || event.inputType === "deleteContentForward"
+    ) {
+      urlTyping.noteDelete();
+    }
+
     if (
       !handlingPaste
       && Date.now() >= ignoreNativeUntil
@@ -777,7 +1009,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
   });
 
   content.addEventListener("pointerdown", (event) => {
-    if (!event.target.matches("img[data-image-id]")) return;
+    if (!event.target.matches?.("img[data-image-id]")) return;
     const image = event.target;
     selectInlineImage(image);
     const rect = image.getBoundingClientRect();
@@ -828,6 +1060,10 @@ document.querySelectorAll(".memo").forEach((memo) => {
   });
 
   content.addEventListener("keydown", (event) => {
+    if (!event.isComposing && (event.key === " " || event.key === "Enter") && urlTyping.caretIsAtTypedEnd()) {
+      urlTyping.commit(true);
+    }
+
     const selectedImage = content.querySelector("img.selected");
     if (!selectedImage || !["Backspace", "Delete"].includes(event.key)) return;
     event.preventDefault();
@@ -889,9 +1125,27 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
     if (text) {
       event.preventDefault();
+      urlTyping.reset();
       insertPlainText(content, text);
     }
   }
+
+  content.addEventListener("click", (event) => {
+    if (event.button !== 0 || event.shiftKey) return;
+    const anchor = event.target.closest?.("a");
+    if (!anchor || !content.contains(anchor)) return;
+    const href = safeHref(anchor.getAttribute("href") || "");
+    if (!href) return;
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) return;
+    event.preventDefault();
+    window.open(href, "_blank", "noopener,noreferrer");
+  });
+
+  content.addEventListener("blur", () => {
+    if (!urlTyping.commit(false)) return;
+    content.dispatchEvent(new Event("input", { bubbles: true }));
+  });
 
   content.addEventListener("beforeinput", onBeforeInput);
   content.addEventListener("paste", onPaste);

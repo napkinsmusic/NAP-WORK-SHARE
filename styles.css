@@ -293,6 +293,15 @@ body {
   -webkit-touch-callout: default;
 }
 
+.memo-content a,
+.memo-content a:visited {
+  color: #8fffc1;
+  text-decoration: underline;
+  text-underline-offset: .16em;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
 .memo-content img {
   display: inline-block;
   width: auto;
