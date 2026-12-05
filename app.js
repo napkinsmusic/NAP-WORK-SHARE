@@ -588,12 +588,45 @@ function safeHref(raw) {
   }
 }
 
+function socialKind(href) {
+  let host = "";
+  try {
+    host = new URL(href).hostname.toLowerCase().replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+  if (host === "youtu.be" || host === "youtube.com" || host.endsWith(".youtube.com")) return "youtube";
+  if (host === "instagram.com" || host === "instagr.am" || host.endsWith(".instagram.com")) return "instagram";
+  if (host === "tiktok.com" || host.endsWith(".tiktok.com")) return "tiktok";
+  if (host === "facebook.com" || host === "fb.com" || host === "fb.watch" || host.endsWith(".facebook.com")) return "facebook";
+  if (host === "x.com" || host === "twitter.com" || host.endsWith(".twitter.com")) return "x";
+  if (host === "threads.net" || host.endsWith(".threads.net")) return "threads";
+  return "";
+}
+
+function socialLabel(kind) {
+  return {
+    youtube: "유튜브",
+    instagram: "인스타그램",
+    tiktok: "틱톡",
+    facebook: "페이스북",
+    x: "X",
+    threads: "스레드"
+  }[kind] || "";
+}
+
 function createLink(href, label) {
   const anchor = document.createElement("a");
   anchor.setAttribute("href", href);
   anchor.setAttribute("target", "_blank");
   anchor.setAttribute("rel", "noopener noreferrer");
   anchor.textContent = label;
+  const kind = socialKind(href);
+  if (kind) {
+    anchor.className = `social-link social-${kind}`;
+    anchor.setAttribute("aria-label", socialLabel(kind));
+    anchor.title = socialLabel(kind);
+  }
   return anchor;
 }
 
