@@ -5,6 +5,7 @@ import {
   deleteDoc,
   doc,
   getFirestore,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc
@@ -16,6 +17,8 @@ const today = document.getElementById("today");
 const dailyText = document.getElementById("daily-text");
 const timers = new Map();
 const bindings = new Map();
+const lastSeenValue = new Map();
+const remoteReady = new Set();
 let writeRemote = null;
 let saveSharedImage = null;
 let deleteSharedImage = null;
@@ -60,10 +63,11 @@ function readJson(key, fallback = {}) {
 }
 
 function scheduleSave(fieldId, value) {
+  if (!remoteReady.has(fieldId)) return;
   setStatus(writeRemote ? "공유 저장 중..." : "이 기기에 저장됨");
   clearTimeout(timers.get(fieldId));
   timers.set(fieldId, setTimeout(async () => {
-    if (!writeRemote) return;
+    if (!writeRemote || !remoteReady.has(fieldId)) return;
     try {
       await writeRemote(fieldId, value);
       setStatus("실시간 공유됨", "connected");
@@ -1291,29 +1295,49 @@ async function connectFirebase() {
       setStatus("공유 이미지 연결 오류", "error");
     });
 
-    writeRemote = (fieldId, value) => setDoc(
-      doc(db, "boards", boardId, "fields", fieldId),
-      {
+    writeRemote = async (fieldId, value) => {
+      const fieldRef = doc(db, "boards", boardId, "fields", fieldId);
+      const current = await getDoc(fieldRef);
+      if (current.exists()) {
+        const remote = String(current.data().value ?? "");
+        const seen = lastSeenValue.get(fieldId);
+        if (seen !== undefined && remote !== seen) {
+          clearTimeout(timers.get(fieldId));
+          lastSeenValue.set(fieldId, remote);
+          bindings.get(fieldId)?.set(remote);
+          setStatus("최신 메모를 유지함", "connected");
+          return;
+        }
+      } else if (expiringFieldIds.has(fieldId) && lastSeenValue.get(fieldId)) {
+        return;
+      }
+
+      await setDoc(fieldRef, {
         value,
         updatedAt: serverTimestamp(),
         updatedBy: credential.user.uid
-      }
-    );
+      });
+      lastSeenValue.set(fieldId, value);
+    };
 
     for (const [fieldId, binding] of bindings) {
       const fieldRef = doc(db, "boards", boardId, "fields", fieldId);
       let initialized = false;
 
       onSnapshot(fieldRef, async (snapshot) => {
+        clearTimeout(timers.get(fieldId));
+        remoteReady.add(fieldId);
         if (snapshot.exists()) {
           initialized = true;
           const fieldData = snapshot.data();
+          const value = String(fieldData.value ?? "");
           const updatedAt = fieldData.updatedAt?.toMillis?.();
           if (
             expiringFieldIds.has(fieldId)
             && updatedAt
             && Date.now() - updatedAt >= RETENTION_MS
           ) {
+            lastSeenValue.set(fieldId, "");
             binding.set("");
             try {
               await deleteDoc(fieldRef);
@@ -1322,11 +1346,20 @@ async function connectFirebase() {
             }
             return;
           }
-          binding.set(String(fieldData.value ?? ""));
+          lastSeenValue.set(fieldId, value);
+          binding.set(value);
         } else if (!initialized) {
           initialized = true;
-          await writeRemote(fieldId, binding.get());
+          if (expiringFieldIds.has(fieldId)) {
+            lastSeenValue.set(fieldId, "");
+            binding.set("");
+          } else {
+            const localValue = binding.get();
+            lastSeenValue.set(fieldId, "");
+            if (localValue) await writeRemote(fieldId, localValue);
+          }
         } else {
+          lastSeenValue.set(fieldId, "");
           binding.set("");
         }
       }, (error) => {
