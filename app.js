@@ -5,8 +5,8 @@ import {
   deleteDoc,
   doc,
   getFirestore,
-  getDoc,
   onSnapshot,
+  runTransaction,
   serverTimestamp,
   setDoc
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
@@ -835,12 +835,13 @@ function insertPlainText(editor, text) {
 updateToday();
 setInterval(updateToday, 60000);
 
-dailyText.value = localStorage.getItem("daily-text") || "";
 registerBinding("daily", {
   get: () => dailyText.value,
-  set: (value) => {
-    if (document.activeElement !== dailyText) dailyText.value = value;
+  set: (value, options) => {
+    const apply = options?.force || document.activeElement !== dailyText;
+    if (apply) dailyText.value = value;
     localStorage.setItem("daily-text", value);
+    return apply;
   }
 });
 
@@ -870,12 +871,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
   title.value = saved.title || "";
   syncStoryRing();
-  if (saved.contentHtml) {
-    setEditorValue(content, saved.contentHtml);
-  } else {
-    content.textContent = saved.content || "";
-    linkifyEditorUrls(content);
-  }
+  content.dataset.placeholder = "메모를 불러오는 중";
   let knownImageIds = getImageIds(content);
   let resizeState = null;
 
@@ -888,21 +884,26 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
   registerBinding(`memo-${index}-title`, {
     get: () => title.value,
-    set: (value) => {
-      if (document.activeElement !== title) title.value = value;
+    set: (value, options) => {
+      const apply = options?.force || document.activeElement !== title;
+      if (apply) title.value = value;
       saveLocalMemo();
       syncStoryRing();
+      return apply;
     }
   });
 
   registerBinding(`memo-${index}-content`, {
     get: () => getEditorValue(content),
-    set: (value) => {
-      if (document.activeElement !== content) {
+    set: (value, options) => {
+      const apply = options?.force || document.activeElement !== content;
+      if (apply) {
         setEditorValue(content, value);
         knownImageIds = getImageIds(content);
+        content.dataset.placeholder = "내용을 입력하세요";
       }
       saveLocalMemo();
+      return apply;
     }
   });
 
@@ -1297,26 +1298,34 @@ async function connectFirebase() {
 
     writeRemote = async (fieldId, value) => {
       const fieldRef = doc(db, "boards", boardId, "fields", fieldId);
-      const current = await getDoc(fieldRef);
-      if (current.exists()) {
-        const remote = String(current.data().value ?? "");
-        const seen = lastSeenValue.get(fieldId);
-        if (seen !== undefined && remote !== seen) {
-          clearTimeout(timers.get(fieldId));
-          lastSeenValue.set(fieldId, remote);
-          bindings.get(fieldId)?.set(remote);
-          setStatus("최신 메모를 유지함", "connected");
+      let rejected = null;
+      await runTransaction(db, async (transaction) => {
+        rejected = null;
+        const current = await transaction.get(fieldRef);
+        if (current.exists()) {
+          const remote = String(current.data().value ?? "");
+          const seen = lastSeenValue.get(fieldId);
+          if (seen !== undefined && remote !== seen) {
+            rejected = remote;
+            return;
+          }
+        } else if (expiringFieldIds.has(fieldId) && lastSeenValue.get(fieldId)) {
+          rejected = "";
           return;
         }
-      } else if (expiringFieldIds.has(fieldId) && lastSeenValue.get(fieldId)) {
+        transaction.set(fieldRef, {
+          value,
+          updatedAt: serverTimestamp(),
+          updatedBy: credential.user.uid
+        });
+      });
+      if (rejected !== null) {
+        clearTimeout(timers.get(fieldId));
+        lastSeenValue.set(fieldId, rejected);
+        bindings.get(fieldId)?.set(rejected, { force: true });
+        setStatus("최신 메모를 유지함", "connected");
         return;
       }
-
-      await setDoc(fieldRef, {
-        value,
-        updatedAt: serverTimestamp(),
-        updatedBy: credential.user.uid
-      });
       lastSeenValue.set(fieldId, value);
     };
 
@@ -1346,8 +1355,9 @@ async function connectFirebase() {
             }
             return;
           }
-          lastSeenValue.set(fieldId, value);
-          binding.set(value);
+          const firstLoad = !lastSeenValue.has(fieldId);
+          const applied = binding.set(value, { force: firstLoad }) !== false;
+          if (applied) lastSeenValue.set(fieldId, value);
         } else if (!initialized) {
           initialized = true;
           if (expiringFieldIds.has(fieldId)) {
