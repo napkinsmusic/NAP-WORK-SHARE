@@ -1393,6 +1393,9 @@ function setupDayPopups() {
   const people = ["1", "3"];
   const openButton = document.getElementById("day-open");
   const editor = document.getElementById("day-editor");
+  const mobileVisit = document.getElementById("day-mobile");
+  const mobileBody = document.getElementById("day-mobile-body");
+  let mobileQueue = [];
   const form = document.getElementById("day-form");
   const peopleBox = document.getElementById("day-people");
   const savedList = document.getElementById("day-saved");
@@ -1531,6 +1534,7 @@ function setupDayPopups() {
   }
 
   function refreshFaces() {
+    if (!mobileVisit.hidden && mobileQueue[0]) renderMobileItem(mobileQueue[0]);
     if (editor.hidden) return;
     peopleBox.querySelectorAll(".day-avatar").forEach((avatar) => {
       const person = paintAvatar(avatar, avatar.dataset.person);
@@ -1540,13 +1544,47 @@ function setupDayPopups() {
     savedList.querySelectorAll(".day-avatar").forEach((avatar) => paintAvatar(avatar, avatar.dataset.person));
   }
 
+  function renderMobileItem(item) {
+    const person = readPerson(item.person);
+    mobileBody.replaceChildren();
+    const avatar = document.createElement("div");
+    avatar.className = "day-avatar";
+    paintAvatar(avatar, item.person);
+    const name = document.createElement("p");
+    name.className = "day-mobile-name";
+    name.textContent = person.title;
+    const project = document.createElement("p");
+    project.className = "day-mobile-project";
+    project.textContent = item.project;
+    const count = document.createElement("p");
+    count.className = "day-mobile-count";
+    count.textContent = dayLabel(item.start);
+    mobileBody.append(avatar, name, project, count);
+  }
+
+  function showNextMobile() {
+    if (!mobileQueue.length) {
+      mobileVisit.hidden = true;
+      return;
+    }
+    renderMobileItem(mobileQueue[0]);
+    mobileVisit.hidden = false;
+  }
+
   function openDayWindows() {
+    const pending = items.filter((item) => !launchedIds.has(item.id));
+    if (!pending.length) return;
+    if (window.matchMedia("(max-width: 900px)").matches) {
+      pending.forEach((item) => launchedIds.add(item.id));
+      mobileQueue = pending;
+      showNextMobile();
+      return;
+    }
     const width = 380;
     const height = 560;
     const gap = 24;
     const columns = Math.max(1, Math.floor((window.screen.availWidth - gap) / (width + gap)));
-    items.forEach((item, index) => {
-      if (launchedIds.has(item.id)) return;
+    pending.forEach((item, index) => {
       const col = index % columns;
       const row = Math.floor(index / columns);
       const left = (window.screen.availLeft || 0) + gap + col * (width + gap);
@@ -1570,6 +1608,8 @@ function setupDayPopups() {
       openedWindows.delete(id);
       if (!win.closed) win.close();
     }
+    mobileQueue = mobileQueue.filter((item) => ids.has(item.id));
+    if (!mobileVisit.hidden) showNextMobile();
   }
 
   function persist(next) {
@@ -1619,6 +1659,11 @@ function setupDayPopups() {
 
   document.getElementById("day-editor-close").addEventListener("click", () => {
     editor.hidden = true;
+  });
+
+  document.getElementById("day-mobile-close").addEventListener("click", () => {
+    mobileQueue.shift();
+    showNextMobile();
   });
 
   form.addEventListener("submit", (event) => {

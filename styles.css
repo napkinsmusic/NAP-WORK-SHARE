@@ -494,10 +494,13 @@ body {
   .memo-content { font-size: 17px; }
 }
 
-.top-note { padding-right: 156px; }
+.top-note {
+  position: relative;
+  padding-right: 156px;
+}
 
 .day-open {
-  position: fixed;
+  position: absolute;
   z-index: 7;
   top: 13px;
   right: 16px;
@@ -666,6 +669,42 @@ body {
   background: #17352a;
   border-color: #2f6b52;
   color: #8fffc1;
+}
+
+.day-mobile-card { text-align: center; }
+
+.day-mobile-card .day-avatar { margin: 8px auto 0; }
+
+.day-mobile-name,
+.day-mobile-project,
+.day-mobile-count { margin: 0; }
+
+.day-mobile-name {
+  margin-top: 12px;
+  color: #c5ced6;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.day-mobile-project {
+  margin-top: 6px;
+  font-size: 16px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.day-mobile-count {
+  margin-top: 8px;
+  color: #8fffc1;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+
+.day-mobile-card .day-confirm {
+  display: block;
+  width: 100%;
+  margin-top: 18px;
 }
 
 .day-saved {
