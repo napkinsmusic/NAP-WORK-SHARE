@@ -1578,11 +1578,10 @@ function setupDayPopups() {
   }
 
   function showVisit() {
-    if (visitShown || !items.length || !editor.hidden) return;
+    if (visitShown || !items.length) return;
     visitShown = true;
     renderVisit();
     visit.hidden = false;
-    visitClose.focus();
   }
 
   function persist(next) {
@@ -1623,7 +1622,6 @@ function setupDayPopups() {
 
   openButton.addEventListener("click", () => {
     if (!form.elements.start.value) form.elements.start.value = seoulToday();
-    visit.hidden = true;
     renderPeople();
     renderSaved();
     editor.hidden = false;
@@ -1638,8 +1636,30 @@ function setupDayPopups() {
     visit.hidden = true;
   });
 
-  visit.addEventListener("click", (event) => {
-    if (event.target === visit) visit.hidden = true;
+  document.getElementById("day-visit-bar").addEventListener("pointerdown", (event) => {
+    if (event.button !== 0) return;
+    const rect = visit.getBoundingClientRect();
+    const offsetX = event.clientX - rect.left;
+    const offsetY = event.clientY - rect.top;
+    visit.style.right = "auto";
+    visit.style.left = `${rect.left}px`;
+    visit.style.top = `${rect.top}px`;
+    event.preventDefault();
+
+    function move(moveEvent) {
+      const left = Math.min(Math.max(0, moveEvent.clientX - offsetX), window.innerWidth - 80);
+      const top = Math.min(Math.max(0, moveEvent.clientY - offsetY), window.innerHeight - 48);
+      visit.style.left = `${left}px`;
+      visit.style.top = `${top}px`;
+    }
+
+    function stop() {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", stop);
+    }
+
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", stop);
   });
 
   form.addEventListener("submit", (event) => {
@@ -1654,9 +1674,8 @@ function setupDayPopups() {
   });
 
   document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
-    if (!editor.hidden) editor.hidden = true;
-    else if (!visit.hidden) visit.hidden = true;
+    if (event.key !== "Escape" || editor.hidden) return;
+    editor.hidden = true;
   });
 
   document.querySelectorAll('.memo[data-memo="1"] .memo-title, .memo[data-memo="3"] .memo-title').forEach((input) => {

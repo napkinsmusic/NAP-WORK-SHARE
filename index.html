@@ -7,7 +7,7 @@
   <title>NAP Work Sharing</title>
   <link rel="icon" type="image/jpeg" href="./favicon.jpg">
   <link rel="apple-touch-icon" href="./favicon.jpg">
-  <link rel="stylesheet" href="./styles.css?v=20261216a">
+  <link rel="stylesheet" href="./styles.css?v=20261216b">
 </head>
 <body>
   <header class="top-note">
@@ -56,14 +56,14 @@
     </section>
   </main>
 
-  <button type="button" id="day-open" class="day-open">일차</button>
+  <button type="button" id="day-open" class="day-open">팝업</button>
 
-  <div id="day-visit" class="day-layer" hidden>
-    <div class="day-card day-visit-card" role="dialog" aria-modal="true" aria-labelledby="day-visit-title">
+  <div id="day-visit" class="day-window" role="dialog" aria-modal="false" aria-labelledby="day-visit-title" hidden>
+    <div id="day-visit-bar" class="day-window-bar">
       <h2 id="day-visit-title">오늘의 작업</h2>
-      <div id="day-visit-list" class="day-visit-list"></div>
-      <button type="button" id="day-visit-close" class="day-confirm">확인</button>
     </div>
+    <div id="day-visit-list" class="day-visit-list"></div>
+    <button type="button" id="day-visit-close" class="day-confirm">확인</button>
   </div>
 
   <div id="day-editor" class="day-layer" hidden>
@@ -88,6 +88,6 @@
 
   <div id="save-status" class="save-status" role="status" aria-live="polite">연결 중...</div>
   <footer class="production-credit"><span>NAPKINS ARTS PRODUCTION</span></footer>
-  <script type="module" src="./app.js?v=20261216a"></script>
+  <script type="module" src="./app.js?v=20261216b"></script>
 </body>
 </html>
