@@ -1385,4 +1385,286 @@ async function connectFirebase() {
   }
 }
 
+setupDayPopups();
 connectFirebase();
+
+function setupDayPopups() {
+  const fieldId = "day-popups";
+  const people = ["1", "3"];
+  const openButton = document.getElementById("day-open");
+  const visit = document.getElementById("day-visit");
+  const visitList = document.getElementById("day-visit-list");
+  const visitClose = document.getElementById("day-visit-close");
+  const editor = document.getElementById("day-editor");
+  const form = document.getElementById("day-form");
+  const peopleBox = document.getElementById("day-people");
+  const savedList = document.getElementById("day-saved");
+  const formNote = document.getElementById("day-form-note");
+  const addButton = document.getElementById("day-add");
+  let items = [];
+  let selectedPerson = "1";
+  let visitShown = false;
+  let visitKey = "";
+
+  function seoulToday() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit"
+    }).format(new Date());
+  }
+
+  function dayNumber(start) {
+    const today = Date.parse(`${seoulToday()}T00:00:00Z`);
+    const from = Date.parse(`${start}T00:00:00Z`);
+    if (!Number.isFinite(today) || !Number.isFinite(from)) return null;
+    return Math.round((today - from) / 86400000) + 1;
+  }
+
+  function dayLabel(start) {
+    const day = dayNumber(start);
+    if (day === null) return "";
+    if (day < 1) return "시작 전";
+    return `${day}일차입니다`;
+  }
+
+  function readPerson(id) {
+    const memo = document.querySelector(`.memo[data-memo="${id}"]`);
+    const title = memo?.querySelector(".memo-title")?.value.trim() || "이름 없음";
+    const picker = memo?.querySelector(".photo-picker");
+    const preview = memo?.querySelector(".photo-preview");
+    const src = picker?.classList.contains("has-photo") ? (preview?.src || "") : "";
+    return {
+      title,
+      src,
+      ring: Boolean(picker?.classList.contains("story-ring"))
+    };
+  }
+
+  function normalize(raw) {
+    let parsed;
+    try {
+      parsed = JSON.parse(raw || "[]");
+    } catch {
+      return [];
+    }
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter((item) => {
+      return item
+        && people.includes(item.person)
+        && typeof item.project === "string"
+        && item.project.trim()
+        && /^\d{4}-\d{2}-\d{2}$/.test(item.start || "")
+        && dayNumber(item.start) !== null;
+    }).slice(0, 12).map((item) => ({
+      id: String(item.id || ""),
+      person: item.person,
+      project: item.project.trim().slice(0, 40),
+      start: item.start
+    }));
+  }
+
+  function paintAvatar(slot, personId) {
+    const person = readPerson(personId);
+    slot.classList.toggle("is-ring", person.ring);
+    const image = slot.querySelector("img");
+    if (person.src) {
+      if (image) {
+        if (image.src !== person.src) image.src = person.src;
+      } else {
+        slot.textContent = "";
+        const nextImage = document.createElement("img");
+        nextImage.alt = "";
+        nextImage.src = person.src;
+        slot.append(nextImage);
+      }
+    } else if (!image) {
+      slot.textContent = person.title.slice(0, 1) || "·";
+    }
+    return person;
+  }
+
+  function renderPeople() {
+    peopleBox.replaceChildren();
+    people.forEach((id) => {
+      const person = readPerson(id);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "day-person";
+      button.setAttribute("aria-pressed", String(id === selectedPerson));
+      const avatar = document.createElement("div");
+      avatar.className = "day-avatar";
+      avatar.dataset.person = id;
+      paintAvatar(avatar, id);
+      const name = document.createElement("span");
+      name.textContent = person.title;
+      button.append(avatar, name);
+      button.addEventListener("click", () => {
+        selectedPerson = id;
+        renderPeople();
+      });
+      peopleBox.append(button);
+    });
+  }
+
+  function renderSaved() {
+    savedList.replaceChildren();
+    items.forEach((item) => {
+      const row = document.createElement("li");
+      const avatar = document.createElement("div");
+      avatar.className = "day-avatar";
+      avatar.dataset.person = item.person;
+      paintAvatar(avatar, item.person);
+      const text = document.createElement("p");
+      text.textContent = `${readPerson(item.person).title} · ${item.project}`;
+      const count = document.createElement("span");
+      count.textContent = dayLabel(item.start);
+      text.append(count);
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.className = "day-remove";
+      remove.textContent = "빼기";
+      remove.addEventListener("click", () => {
+        persist(items.filter((entry) => entry.id !== item.id));
+      });
+      row.append(avatar, text, remove);
+      savedList.append(row);
+    });
+  }
+
+  function renderVisit() {
+    const key = JSON.stringify(items.map((item) => {
+      const person = readPerson(item.person);
+      return [item.id, item.project, item.start, person.title, person.src, person.ring];
+    }));
+    if (key === visitKey && visitList.childElementCount) {
+      visitList.querySelectorAll(".day-avatar").forEach((avatar) => paintAvatar(avatar, avatar.dataset.person));
+      return;
+    }
+    visitKey = key;
+    visitList.replaceChildren();
+    items.forEach((item) => {
+      const block = document.createElement("article");
+      block.className = "day-visit-item";
+      const avatar = document.createElement("div");
+      avatar.className = "day-avatar";
+      avatar.dataset.person = item.person;
+      const person = paintAvatar(avatar, item.person);
+      const name = document.createElement("p");
+      name.className = "day-visit-name";
+      name.textContent = person.title;
+      const project = document.createElement("p");
+      project.className = "day-visit-project";
+      project.textContent = item.project;
+      const count = document.createElement("p");
+      count.className = "day-visit-count";
+      count.textContent = dayLabel(item.start);
+      block.append(avatar, name, project, count);
+      visitList.append(block);
+    });
+  }
+
+  function refreshFaces() {
+    if (!visit.hidden) renderVisit();
+    if (!editor.hidden) {
+      peopleBox.querySelectorAll(".day-avatar").forEach((avatar) => {
+        const person = paintAvatar(avatar, avatar.dataset.person);
+        const name = avatar.nextElementSibling;
+        if (name) name.textContent = person.title;
+      });
+      savedList.querySelectorAll(".day-avatar").forEach((avatar) => paintAvatar(avatar, avatar.dataset.person));
+    }
+  }
+
+  function showVisit() {
+    if (visitShown || !items.length || !editor.hidden) return;
+    visitShown = true;
+    renderVisit();
+    visit.hidden = false;
+    visitClose.focus();
+  }
+
+  function persist(next) {
+    if (!remoteReady.has(fieldId)) return;
+    items = next;
+    const value = JSON.stringify(items);
+    localStorage.setItem(fieldId, value);
+    scheduleSave(fieldId, value);
+    renderSaved();
+  }
+
+  function setReady(value) {
+    items = normalize(value);
+    visitKey = "";
+    addButton.disabled = !remoteReady.has(fieldId);
+    formNote.hidden = remoteReady.has(fieldId);
+    renderSaved();
+    if (!editor.hidden) renderPeople();
+    showVisit();
+  }
+
+  registerBinding(fieldId, {
+    get: () => localStorage.getItem(fieldId) || "",
+    set: (value) => {
+      localStorage.setItem(fieldId, value || "");
+      setReady(value);
+      return true;
+    }
+  });
+
+  const readyTimer = setInterval(() => {
+    if (!remoteReady.has(fieldId)) return;
+    clearInterval(readyTimer);
+    addButton.disabled = false;
+    formNote.hidden = true;
+    if (!lastSeenValue.has(fieldId)) setReady(localStorage.getItem(fieldId) || "");
+  }, 200);
+
+  openButton.addEventListener("click", () => {
+    if (!form.elements.start.value) form.elements.start.value = seoulToday();
+    visit.hidden = true;
+    renderPeople();
+    renderSaved();
+    editor.hidden = false;
+    form.elements.project.focus();
+  });
+
+  document.getElementById("day-editor-close").addEventListener("click", () => {
+    editor.hidden = true;
+  });
+
+  visitClose.addEventListener("click", () => {
+    visit.hidden = true;
+  });
+
+  visit.addEventListener("click", (event) => {
+    if (event.target === visit) visit.hidden = true;
+  });
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!remoteReady.has(fieldId)) return;
+    const project = form.elements.project.value.replace(/\s+/g, " ").trim().slice(0, 40);
+    const start = form.elements.start.value;
+    if (!project || dayNumber(start) === null) return;
+    const id = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    persist([...items, { id, person: selectedPerson, project, start }]);
+    form.elements.project.value = "";
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (!editor.hidden) editor.hidden = true;
+    else if (!visit.hidden) visit.hidden = true;
+  });
+
+  document.querySelectorAll('.memo[data-memo="1"] .memo-title, .memo[data-memo="3"] .memo-title').forEach((input) => {
+    input.addEventListener("input", refreshFaces);
+  });
+
+  const faceObserver = new MutationObserver(refreshFaces);
+  document.querySelectorAll('.memo[data-memo="1"] .photo-preview, .memo[data-memo="3"] .photo-preview, .memo[data-memo="1"] .photo-picker, .memo[data-memo="3"] .photo-picker').forEach((node) => {
+    faceObserver.observe(node, { attributes: true, attributeFilter: ["src", "class"] });
+  });
+}

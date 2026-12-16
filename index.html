@@ -7,7 +7,7 @@
   <title>NAP Work Sharing</title>
   <link rel="icon" type="image/jpeg" href="./favicon.jpg">
   <link rel="apple-touch-icon" href="./favicon.jpg">
-  <link rel="stylesheet" href="./styles.css?v=20261206a">
+  <link rel="stylesheet" href="./styles.css?v=20261216a">
 </head>
 <body>
   <header class="top-note">
@@ -56,8 +56,38 @@
     </section>
   </main>
 
+  <button type="button" id="day-open" class="day-open">일차</button>
+
+  <div id="day-visit" class="day-layer" hidden>
+    <div class="day-card day-visit-card" role="dialog" aria-modal="true" aria-labelledby="day-visit-title">
+      <h2 id="day-visit-title">오늘의 작업</h2>
+      <div id="day-visit-list" class="day-visit-list"></div>
+      <button type="button" id="day-visit-close" class="day-confirm">확인</button>
+    </div>
+  </div>
+
+  <div id="day-editor" class="day-layer" hidden>
+    <form id="day-form" class="day-card" role="dialog" aria-modal="true" aria-labelledby="day-editor-title">
+      <h2 id="day-editor-title">작업 일차</h2>
+      <p class="day-help">누구의 작업인지와 시작한 날만 넣으면, 접속할 때마다 며칠 차인지 계산해서 띄웁니다.</p>
+      <div id="day-people" class="day-people"></div>
+      <label class="day-field">프로젝트
+        <input name="project" type="text" maxlength="40" placeholder="프로젝트 이름" autocomplete="off" required>
+      </label>
+      <label class="day-field">시작한 날
+        <input name="start" type="date" required>
+      </label>
+      <p id="day-form-note" class="day-note">연결되면 추가할 수 있습니다.</p>
+      <div class="day-actions">
+        <button type="submit" id="day-add" disabled>추가</button>
+        <button type="button" id="day-editor-close">닫기</button>
+      </div>
+      <ul id="day-saved" class="day-saved"></ul>
+    </form>
+  </div>
+
   <div id="save-status" class="save-status" role="status" aria-live="polite">연결 중...</div>
   <footer class="production-credit"><span>NAPKINS ARTS PRODUCTION</span></footer>
-  <script type="module" src="./app.js?v=20261206b"></script>
+  <script type="module" src="./app.js?v=20261216a"></script>
 </body>
 </html>

@@ -493,3 +493,258 @@ body {
   .memo-title { font-size: 23px; }
   .memo-content { font-size: 17px; }
 }
+
+.top-note { padding-right: 78px; }
+
+.day-open {
+  position: fixed;
+  z-index: 7;
+  top: 13px;
+  right: 16px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #3b4652;
+  border-radius: 999px;
+  background: #12171c;
+  color: #d5dde4;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  cursor: pointer;
+}
+
+.day-open:hover { border-color: #738090; color: var(--text); }
+
+.day-layer {
+  position: fixed;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  inset: 0;
+  padding: 24px 16px;
+  background: rgba(0, 0, 0, .72);
+}
+
+.day-layer[hidden] { display: none; }
+
+.day-card {
+  width: min(420px, 100%);
+  max-height: min(720px, calc(100vh - 48px));
+  overflow: auto;
+  padding: 28px 24px 22px;
+  border: 1px solid #2d3742;
+  border-radius: 18px;
+  background: #101418;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, .45);
+}
+
+.day-card h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -.03em;
+}
+
+.day-help,
+.day-note {
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.day-people {
+  display: flex;
+  justify-content: center;
+  gap: 22px;
+  margin-bottom: 18px;
+}
+
+.day-person {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  width: 120px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.day-person span {
+  max-width: 120px;
+  overflow: hidden;
+  color: #c5ced6;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-avatar {
+  display: grid;
+  place-items: center;
+  width: 112px;
+  height: 112px;
+  border: 1px solid #3b4652;
+  border-radius: 50%;
+  background: #151a20;
+  color: #9aa6b2;
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.day-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.day-avatar.is-ring {
+  border-color: transparent;
+  box-shadow: 0 0 0 3px #101418, 0 0 0 6px #e2b84a;
+}
+
+.day-person[aria-pressed="true"] .day-avatar {
+  box-shadow: 0 0 0 3px #101418, 0 0 0 6px #8fffc1;
+}
+
+.day-person[aria-pressed="true"] .day-avatar.is-ring {
+  box-shadow: 0 0 0 3px #101418, 0 0 0 6px #e2b84a, 0 0 0 9px #8fffc1;
+}
+
+.day-field {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: #9aa6b2;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.day-field input {
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid #3b4652;
+  border-radius: 8px;
+  background: #0c1014;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 500;
+}
+
+.day-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.day-actions button,
+.day-confirm,
+.day-remove {
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid #3b4652;
+  border-radius: 999px;
+  background: #171d23;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.day-actions button[type="submit"],
+.day-confirm {
+  background: #17352a;
+  border-color: #2f6b52;
+  color: #8fffc1;
+}
+
+.day-visit-list {
+  display: grid;
+  gap: 22px;
+}
+
+.day-visit-item {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  text-align: center;
+}
+
+.day-visit-item + .day-visit-item {
+  border-top: 1px solid #29313b;
+  padding-top: 22px;
+}
+
+.day-visit-name {
+  margin: 4px 0 0;
+  color: #c5ced6;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.day-visit-project {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.day-visit-count {
+  margin: 0 0 6px;
+  color: #8fffc1;
+  font-size: 28px;
+  font-weight: 800;
+  letter-spacing: -.04em;
+}
+
+.day-visit-card .day-confirm {
+  display: block;
+  width: 100%;
+  margin-top: 18px;
+}
+
+.day-saved {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.day-saved li {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) auto;
+  gap: 10px;
+  align-items: center;
+}
+
+.day-saved .day-avatar {
+  width: 42px;
+  height: 42px;
+  font-size: 14px;
+}
+
+.day-saved p {
+  margin: 0;
+  overflow: hidden;
+  font-size: 13px;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.day-saved p span {
+  display: block;
+  margin-top: 2px;
+  color: #8fffc1;
+  font-size: 12px;
+}
