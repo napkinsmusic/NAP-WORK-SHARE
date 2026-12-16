@@ -24,11 +24,9 @@ let saveSharedImage = null;
 let deleteSharedImage = null;
 const RICH_PREFIX = "<!--nap-rich-->";
 const imageCache = new Map();
-const pendingImageDrops = new Map();
-let imageCatalogReady = false;
 let selectedInlineImage = null;
-const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 const IMAGE_RETENTION_MS = 60 * 24 * 60 * 60 * 1000;
+const PHOTO_KEEP_FROM = Date.parse("2026-12-16T00:00:00+09:00");
 const expiringFieldIds = new Set([
   "daily",
   "memo-0-content",
@@ -36,6 +34,11 @@ const expiringFieldIds = new Set([
   "memo-2-content",
   "memo-3-content"
 ]);
+
+function imageIsExpired(createdAt) {
+  if (!createdAt) return false;
+  return Date.now() - Math.max(createdAt, PHOTO_KEEP_FROM) >= IMAGE_RETENTION_MS;
+}
 
 function setStatus(message, type = "") {
   status.textContent = message;
@@ -179,7 +182,6 @@ function setEditorValue(editor, value) {
     editor.textContent = value;
   }
   hydrateEditorImages(editor);
-  dropMissingImages();
   linkifyEditorUrls(editor);
 }
 
@@ -187,31 +189,6 @@ function hydrateEditorImages(root = document) {
   root.querySelectorAll("img[data-image-id]").forEach((image) => {
     const dataUrl = imageCache.get(image.dataset.imageId);
     if (dataUrl) image.src = dataUrl;
-  });
-}
-
-function dropMissingImages() {
-  document.querySelectorAll(".memo-content img[data-image-id]").forEach((image) => {
-    const imageId = image.dataset.imageId;
-    if (imageCache.has(imageId)) {
-      clearTimeout(pendingImageDrops.get(imageId));
-      pendingImageDrops.delete(imageId);
-      return;
-    }
-    if (!imageCatalogReady || pendingImageDrops.has(imageId)) return;
-
-    pendingImageDrops.set(imageId, setTimeout(() => {
-      pendingImageDrops.delete(imageId);
-      if (!imageCatalogReady || imageCache.has(imageId)) return;
-      const editors = new Set();
-      const selector = `img[data-image-id="${CSS.escape(imageId)}"]`;
-      document.querySelectorAll(selector).forEach((node) => {
-        const editor = node.closest(".memo-content");
-        node.remove();
-        if (editor) editors.add(editor);
-      });
-      editors.forEach((editor) => editor.dispatchEvent(new Event("input", { bubbles: true })));
-    }, 4000));
   });
 }
 
@@ -1292,11 +1269,16 @@ async function connectFirebase() {
       }
     };
 
+    const expiredImageIds = new Set();
+
     onSnapshot(imagesRef, (snapshot) => {
       for (const change of snapshot.docChanges()) {
         if (change.type === "removed") {
           imageCache.delete(change.doc.id);
           if (selectedInlineImage?.dataset.imageId === change.doc.id) clearSelectedImage();
+          const createdAt = change.doc.data()?.createdAt?.toMillis?.();
+          const expired = expiredImageIds.delete(change.doc.id) || imageIsExpired(createdAt);
+          if (!expired) continue;
           const editors = new Set();
           document.querySelectorAll(`img[data-image-id="${CSS.escape(change.doc.id)}"]`)
             .forEach((image) => {
@@ -1308,7 +1290,8 @@ async function connectFirebase() {
         } else {
           const imageData = change.doc.data();
           const createdAt = imageData.createdAt?.toMillis?.();
-          if (createdAt && Date.now() - createdAt >= IMAGE_RETENTION_MS) {
+          if (imageIsExpired(createdAt)) {
+            expiredImageIds.add(change.doc.id);
             deleteSharedImage(change.doc.id);
             continue;
           }
@@ -1318,8 +1301,6 @@ async function connectFirebase() {
         }
       }
       hydrateEditorImages();
-      if (!snapshot.metadata.fromCache) imageCatalogReady = true;
-      dropMissingImages();
     }, (error) => {
       console.error(error);
       setStatus("공유 이미지 연결 오류", "error");
@@ -1369,21 +1350,6 @@ async function connectFirebase() {
           initialized = true;
           const fieldData = snapshot.data();
           const value = String(fieldData.value ?? "");
-          const updatedAt = fieldData.updatedAt?.toMillis?.();
-          if (
-            expiringFieldIds.has(fieldId)
-            && updatedAt
-            && Date.now() - updatedAt >= RETENTION_MS
-          ) {
-            lastSeenValue.set(fieldId, "");
-            binding.set("");
-            try {
-              await deleteDoc(fieldRef);
-            } catch (error) {
-              if (!["permission-denied", "not-found"].includes(error.code)) throw error;
-            }
-            return;
-          }
           const firstLoad = !lastSeenValue.has(fieldId);
           const applied = binding.set(value, { force: firstLoad }) !== false;
           if (applied) lastSeenValue.set(fieldId, value);
@@ -1397,7 +1363,7 @@ async function connectFirebase() {
             lastSeenValue.set(fieldId, "");
             if (localValue) await writeRemote(fieldId, localValue);
           }
-        } else {
+        } else if (!expiringFieldIds.has(fieldId)) {
           lastSeenValue.set(fieldId, "");
           binding.set("");
         }

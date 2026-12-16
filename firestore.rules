@@ -10,15 +10,7 @@ service cloud.firestore {
         && request.resource.data.value.size() < 800000
         && request.resource.data.updatedAt == request.time
         && request.resource.data.updatedBy == request.auth.uid;
-      allow delete: if request.auth != null
-        && fieldId in [
-          'daily',
-          'memo-0-content',
-          'memo-1-content',
-          'memo-2-content',
-          'memo-3-content'
-        ]
-        && resource.data.updatedAt <= request.time - duration.value(30, 'd');
+      allow delete: if false;
     }
 
     match /boards/main/images/{imageId} {
