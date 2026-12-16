@@ -485,6 +485,26 @@ body {
   to { text-shadow: 0 0 9px rgba(190, 225, 255, .9), 0 0 18px rgba(100, 170, 255, .45); }
 }
 
+@media (min-width: 901px) {
+  .memos {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    min-height: calc(100vh - var(--top-height));
+  }
+
+  .people-board,
+  .memos > .memo {
+    min-height: calc(100vh - var(--top-height));
+    border-bottom: 0;
+  }
+
+  .people-board,
+  .memos > .memo:not(:last-child) {
+    border-right: 1px solid var(--line);
+  }
+}
+
 @media (max-width: 900px) {
   :root { --top-height: 88px; }
 
