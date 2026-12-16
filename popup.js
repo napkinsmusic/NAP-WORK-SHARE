@@ -25,10 +25,10 @@ function seoulToday() {
 function dayLabel(start) {
   const today = Date.parse(`${seoulToday()}T00:00:00Z`);
   const from = Date.parse(`${start}T00:00:00Z`);
-  if (!Number.isFinite(today) || !Number.isFinite(from)) return "";
+  if (!Number.isFinite(today) || !Number.isFinite(from)) return { text: "", future: false };
   const day = Math.round((today - from) / 86400000) + 1;
-  if (day < 1) return "시작 전";
-  return `${day}일차입니다`;
+  if (day < 1) return { text: `${1 - day}일 전입니다`, future: true };
+  return { text: `${day}일차입니다`, future: false };
 }
 
 function readItem(raw) {
@@ -60,8 +60,8 @@ function render() {
     return;
   }
 
-  const count = dayLabel(item.start);
-  document.title = `${item.project} ${count}`.trim();
+  const label = dayLabel(item.start);
+  document.title = `${item.project} ${label.text}`.trim();
   const avatar = document.createElement("div");
   avatar.className = "avatar";
   const normalized = personTitle.trim().toLowerCase();
@@ -81,8 +81,8 @@ function render() {
   project.className = "project";
   project.textContent = item.project;
   const day = document.createElement("p");
-  day.className = "count";
-  day.textContent = count;
+  day.className = label.future ? "count is-future" : "count";
+  day.textContent = label.text;
   root.append(avatar, name, project, day);
 }
 

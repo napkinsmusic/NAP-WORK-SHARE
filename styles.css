@@ -743,3 +743,6 @@ body {
   color: #8fffc1;
   font-size: 12px;
 }
+
+.day-mobile-count.is-future,
+.day-saved p span.is-future { color: #ff5c5c; }

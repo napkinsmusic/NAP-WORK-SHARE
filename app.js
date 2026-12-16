@@ -1424,9 +1424,9 @@ function setupDayPopups() {
 
   function dayLabel(start) {
     const day = dayNumber(start);
-    if (day === null) return "";
-    if (day < 1) return "시작 전";
-    return `${day}일차입니다`;
+    if (day === null) return { text: "", future: false };
+    if (day < 1) return { text: `${1 - day}일 전입니다`, future: true };
+    return { text: `${day}일차입니다`, future: false };
   }
 
   function readPerson(id) {
@@ -1519,7 +1519,9 @@ function setupDayPopups() {
       const text = document.createElement("p");
       text.textContent = `${readPerson(item.person).title} · ${item.project}`;
       const count = document.createElement("span");
-      count.textContent = dayLabel(item.start);
+      const label = dayLabel(item.start);
+      count.textContent = label.text;
+      count.classList.toggle("is-future", label.future);
       text.append(count);
       const remove = document.createElement("button");
       remove.type = "button";
@@ -1557,8 +1559,9 @@ function setupDayPopups() {
     project.className = "day-mobile-project";
     project.textContent = item.project;
     const count = document.createElement("p");
-    count.className = "day-mobile-count";
-    count.textContent = dayLabel(item.start);
+    const label = dayLabel(item.start);
+    count.className = label.future ? "day-mobile-count is-future" : "day-mobile-count";
+    count.textContent = label.text;
     mobileBody.append(avatar, name, project, count);
   }
 
@@ -1590,7 +1593,7 @@ function setupDayPopups() {
       const left = (window.screen.availLeft || 0) + gap + col * (width + gap);
       const top = (window.screen.availTop || 0) + gap + row * (height + gap);
       const win = window.open(
-        `./popup.html?id=${encodeURIComponent(item.id)}`,
+        `./popup.html?id=${encodeURIComponent(item.id)}&v=20261216f`,
         `nap-day-${item.id}`,
         `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
       );
