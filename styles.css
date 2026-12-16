@@ -78,9 +78,9 @@ body {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  column-gap: 18px;
+  column-gap: 32px;
   row-gap: 0;
-  padding: 28px 32px 8px;
+  padding: 28px 32px 20px;
   border-bottom: 1px solid var(--line);
 }
 
@@ -89,10 +89,17 @@ body {
   display: contents;
 }
 
-.person-memo .photo-picker {
+.person-icon {
   order: 1;
-  width: 68px;
-  height: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.person-memo .photo-picker {
+  width: 108px;
+  height: 108px;
 }
 
 .person-memo .memo-title,
@@ -187,10 +194,14 @@ body {
   text-transform: uppercase;
 }
 
-.crown {
-  width: 11px;
-  height: 9px;
-  flex: none;
+.person-icon .name-role {
+  margin: 0;
+  line-height: 0;
+}
+
+.person-icon .crown {
+  width: 28px;
+  height: 20px;
 }
 
 .name-row.has-role .name-block {
