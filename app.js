@@ -850,6 +850,15 @@ dailyText.addEventListener("input", () => {
   scheduleSave("daily", dailyText.value);
 });
 
+function openPerson(memo) {
+  const open = !memo.classList.contains("is-open");
+  document.querySelectorAll(".person-memo").forEach((item) => {
+    const isOpen = open && item === memo;
+    item.classList.toggle("is-open", isOpen);
+    item.querySelector(".photo-picker")?.setAttribute("aria-pressed", String(isOpen));
+  });
+}
+
 document.querySelectorAll(".memo").forEach((memo) => {
   const index = memo.dataset.memo;
   const localKey = `simple-memo-${index}`;
@@ -1201,6 +1210,26 @@ document.querySelectorAll(".memo").forEach((memo) => {
   const photoKey = `simple-memo-photo-${index}`;
   const savedPhoto = localStorage.getItem(photoKey) || "";
   renderPhoto(photoPicker, photoPreview, savedPhoto);
+  if (memo.classList.contains("person-memo")) {
+    let pendingOpen = 0;
+    photoPicker.tabIndex = 0;
+    photoPicker.setAttribute("role", "button");
+    photoPicker.setAttribute("aria-pressed", "false");
+    photoPicker.addEventListener("click", (event) => {
+      event.preventDefault();
+      clearTimeout(pendingOpen);
+      if (event.detail > 1) {
+        photoInput.click();
+        return;
+      }
+      pendingOpen = setTimeout(() => openPerson(memo), 220);
+    });
+    photoPicker.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      event.preventDefault();
+      openPerson(memo);
+    });
+  }
 
   registerBinding(`memo-${index}-photo`, {
     get: () => localStorage.getItem(photoKey) || "",
