@@ -494,7 +494,7 @@ body {
   .memo-content { font-size: 17px; }
 }
 
-.top-note { padding-right: 78px; }
+.top-note { padding-right: 156px; }
 
 .day-open {
   position: fixed;
@@ -511,6 +511,7 @@ body {
   font-size: 13px;
   font-weight: 700;
   letter-spacing: -.02em;
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -666,25 +667,6 @@ body {
   border-color: #2f6b52;
   color: #8fffc1;
 }
-
-.day-launch {
-  position: fixed;
-  z-index: 7;
-  top: 50px;
-  right: 16px;
-  height: 32px;
-  padding: 0 12px;
-  border: 1px solid #2f6b52;
-  border-radius: 999px;
-  background: #17352a;
-  color: #8fffc1;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.day-launch[hidden] { display: none; }
 
 .day-saved {
   display: grid;

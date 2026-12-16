@@ -1392,7 +1392,6 @@ function setupDayPopups() {
   const fieldId = "day-popups";
   const people = ["1", "3"];
   const openButton = document.getElementById("day-open");
-  const launchButton = document.getElementById("day-launch");
   const editor = document.getElementById("day-editor");
   const form = document.getElementById("day-form");
   const peopleBox = document.getElementById("day-people");
@@ -1542,24 +1541,25 @@ function setupDayPopups() {
   }
 
   function openDayWindows() {
-    let blocked = false;
+    const width = 380;
+    const height = 560;
+    const gap = 24;
+    const columns = Math.max(1, Math.floor((window.screen.availWidth - gap) / (width + gap)));
     items.forEach((item, index) => {
       if (launchedIds.has(item.id)) return;
-      const left = 48 + (index % 6) * 36;
-      const top = 48 + (index % 6) * 36;
+      const col = index % columns;
+      const row = Math.floor(index / columns);
+      const left = (window.screen.availLeft || 0) + gap + col * (width + gap);
+      const top = (window.screen.availTop || 0) + gap + row * (height + gap);
       const win = window.open(
         `./popup.html?id=${encodeURIComponent(item.id)}`,
         `nap-day-${item.id}`,
-        `popup=yes,width=380,height=560,left=${left},top=${top},resizable=yes,scrollbars=yes`
+        `popup=yes,width=${width},height=${height},left=${left},top=${top},resizable=yes,scrollbars=yes`
       );
-      if (!win || win.closed) {
-        blocked = true;
-        return;
-      }
+      if (!win || win.closed) return;
       launchedIds.add(item.id);
       openedWindows.set(item.id, win);
     });
-    launchButton.hidden = !blocked;
   }
 
   function closeRemovedWindows(next) {
@@ -1619,10 +1619,6 @@ function setupDayPopups() {
 
   document.getElementById("day-editor-close").addEventListener("click", () => {
     editor.hidden = true;
-  });
-
-  launchButton.addEventListener("click", () => {
-    openDayWindows();
   });
 
   form.addEventListener("submit", (event) => {
