@@ -1392,9 +1392,7 @@ function setupDayPopups() {
   const fieldId = "day-popups";
   const people = ["1", "3"];
   const openButton = document.getElementById("day-open");
-  const visit = document.getElementById("day-visit");
-  const visitList = document.getElementById("day-visit-list");
-  const visitClose = document.getElementById("day-visit-close");
+  const launchButton = document.getElementById("day-launch");
   const editor = document.getElementById("day-editor");
   const form = document.getElementById("day-form");
   const peopleBox = document.getElementById("day-people");
@@ -1403,8 +1401,8 @@ function setupDayPopups() {
   const addButton = document.getElementById("day-add");
   let items = [];
   let selectedPerson = "1";
-  let visitShown = false;
-  let visitKey = "";
+  const openedWindows = new Map();
+  const launchedIds = new Set();
 
   function seoulToday() {
     return new Intl.DateTimeFormat("en-CA", {
@@ -1533,74 +1531,65 @@ function setupDayPopups() {
     });
   }
 
-  function renderVisit() {
-    const key = JSON.stringify(items.map((item) => {
-      const person = readPerson(item.person);
-      return [item.id, item.project, item.start, person.title, person.src, person.ring];
-    }));
-    if (key === visitKey && visitList.childElementCount) {
-      visitList.querySelectorAll(".day-avatar").forEach((avatar) => paintAvatar(avatar, avatar.dataset.person));
-      return;
-    }
-    visitKey = key;
-    visitList.replaceChildren();
-    items.forEach((item) => {
-      const block = document.createElement("article");
-      block.className = "day-visit-item";
-      const avatar = document.createElement("div");
-      avatar.className = "day-avatar";
-      avatar.dataset.person = item.person;
-      const person = paintAvatar(avatar, item.person);
-      const name = document.createElement("p");
-      name.className = "day-visit-name";
-      name.textContent = person.title;
-      const project = document.createElement("p");
-      project.className = "day-visit-project";
-      project.textContent = item.project;
-      const count = document.createElement("p");
-      count.className = "day-visit-count";
-      count.textContent = dayLabel(item.start);
-      block.append(avatar, name, project, count);
-      visitList.append(block);
-    });
-  }
-
   function refreshFaces() {
-    if (!visit.hidden) renderVisit();
-    if (!editor.hidden) {
-      peopleBox.querySelectorAll(".day-avatar").forEach((avatar) => {
-        const person = paintAvatar(avatar, avatar.dataset.person);
-        const name = avatar.nextElementSibling;
-        if (name) name.textContent = person.title;
-      });
-      savedList.querySelectorAll(".day-avatar").forEach((avatar) => paintAvatar(avatar, avatar.dataset.person));
-    }
+    if (editor.hidden) return;
+    peopleBox.querySelectorAll(".day-avatar").forEach((avatar) => {
+      const person = paintAvatar(avatar, avatar.dataset.person);
+      const name = avatar.nextElementSibling;
+      if (name) name.textContent = person.title;
+    });
+    savedList.querySelectorAll(".day-avatar").forEach((avatar) => paintAvatar(avatar, avatar.dataset.person));
   }
 
-  function showVisit() {
-    if (visitShown || !items.length) return;
-    visitShown = true;
-    renderVisit();
-    visit.hidden = false;
+  function openDayWindows() {
+    let blocked = false;
+    items.forEach((item, index) => {
+      if (launchedIds.has(item.id)) return;
+      const left = 48 + (index % 6) * 36;
+      const top = 48 + (index % 6) * 36;
+      const win = window.open(
+        `./popup.html?id=${encodeURIComponent(item.id)}`,
+        `nap-day-${item.id}`,
+        `popup=yes,width=380,height=560,left=${left},top=${top},resizable=yes,scrollbars=yes`
+      );
+      if (!win || win.closed) {
+        blocked = true;
+        return;
+      }
+      launchedIds.add(item.id);
+      openedWindows.set(item.id, win);
+    });
+    launchButton.hidden = !blocked;
+  }
+
+  function closeRemovedWindows(next) {
+    const ids = new Set(next.map((item) => item.id));
+    for (const [id, win] of openedWindows) {
+      if (ids.has(id)) continue;
+      launchedIds.delete(id);
+      openedWindows.delete(id);
+      if (!win.closed) win.close();
+    }
   }
 
   function persist(next) {
     if (!remoteReady.has(fieldId)) return;
+    closeRemovedWindows(next);
     items = next;
     const value = JSON.stringify(items);
     localStorage.setItem(fieldId, value);
     scheduleSave(fieldId, value);
     renderSaved();
+    openDayWindows();
   }
 
   function setReady(value) {
     items = normalize(value);
-    visitKey = "";
     addButton.disabled = !remoteReady.has(fieldId);
     formNote.hidden = remoteReady.has(fieldId);
     renderSaved();
     if (!editor.hidden) renderPeople();
-    showVisit();
+    openDayWindows();
   }
 
   registerBinding(fieldId, {
@@ -1632,34 +1621,8 @@ function setupDayPopups() {
     editor.hidden = true;
   });
 
-  visitClose.addEventListener("click", () => {
-    visit.hidden = true;
-  });
-
-  document.getElementById("day-visit-bar").addEventListener("pointerdown", (event) => {
-    if (event.button !== 0) return;
-    const rect = visit.getBoundingClientRect();
-    const offsetX = event.clientX - rect.left;
-    const offsetY = event.clientY - rect.top;
-    visit.style.right = "auto";
-    visit.style.left = `${rect.left}px`;
-    visit.style.top = `${rect.top}px`;
-    event.preventDefault();
-
-    function move(moveEvent) {
-      const left = Math.min(Math.max(0, moveEvent.clientX - offsetX), window.innerWidth - 80);
-      const top = Math.min(Math.max(0, moveEvent.clientY - offsetY), window.innerHeight - 48);
-      visit.style.left = `${left}px`;
-      visit.style.top = `${top}px`;
-    }
-
-    function stop() {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", stop);
-    }
-
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", stop);
+  launchButton.addEventListener("click", () => {
+    openDayWindows();
   });
 
   form.addEventListener("submit", (event) => {

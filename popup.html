@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>작업 일차</title>
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      min-height: 100%;
+      padding: 28px 22px 18px;
+      background: #101418;
+      color: #f0f3f5;
+      font-family: Pretendard, "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    main {
+      flex: 1;
+      display: grid;
+      align-content: center;
+      justify-items: center;
+      gap: 8px;
+      text-align: center;
+    }
+    .avatar {
+      display: grid;
+      place-items: center;
+      width: 148px;
+      height: 148px;
+      margin-bottom: 8px;
+      border: 1px solid #3b4652;
+      border-radius: 50%;
+      background: #151a20;
+      color: #9aa6b2;
+      font-size: 36px;
+      font-weight: 700;
+      overflow: hidden;
+    }
+    .avatar.is-ring { border-color: transparent; box-shadow: 0 0 0 4px #101418, 0 0 0 8px #e2b84a; }
+    .avatar img { width: 100%; height: 100%; object-fit: cover; }
+    .name { margin: 4px 0 0; color: #c5ced6; font-size: 15px; font-weight: 700; }
+    .project { margin: 0; font-size: 18px; font-weight: 700; overflow-wrap: anywhere; }
+    .count { margin: 0; color: #8fffc1; font-size: 32px; font-weight: 800; letter-spacing: -.04em; }
+    .note { margin: 0; color: #66727e; font-size: 14px; }
+    button {
+      height: 40px;
+      margin-top: 18px;
+      border: 1px solid #2f6b52;
+      border-radius: 999px;
+      background: #17352a;
+      color: #8fffc1;
+      font: inherit;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <main id="popup"><p class="note">불러오는 중</p></main>
+  <button type="button" id="close">확인</button>
+  <script type="module" src="./popup.js?v=20261216c"></script>
+</body>
+</html>
