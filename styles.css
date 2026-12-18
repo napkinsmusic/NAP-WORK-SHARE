@@ -79,8 +79,8 @@ body {
   flex-wrap: wrap;
   align-items: flex-start;
   align-content: flex-start;
-  column-gap: 32px;
-  row-gap: 0;
+  column-gap: 14px;
+  row-gap: 16px;
   padding: 28px 32px 20px;
   border-bottom: 1px solid var(--line);
 }
@@ -93,14 +93,17 @@ body {
 .person-icon {
   order: 1;
   display: flex;
+  flex: 0 0 calc((100% - 28px) / 3);
   flex-direction: column;
   align-items: center;
+  max-width: calc((100% - 28px) / 3);
   gap: 14px;
 }
 
 .person-memo .photo-picker {
-  width: 108px;
-  height: 108px;
+  width: min(90px, 100%);
+  height: auto;
+  aspect-ratio: 1;
 }
 
 .person-memo .memo-title,
@@ -632,8 +635,9 @@ body {
 
 .day-people {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
-  gap: 22px;
+  gap: 14px 12px;
   margin-bottom: 18px;
 }
 
@@ -641,7 +645,7 @@ body {
   display: grid;
   justify-items: center;
   gap: 8px;
-  width: 120px;
+  width: 100px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -651,7 +655,7 @@ body {
 }
 
 .day-person span {
-  max-width: 120px;
+  max-width: 100px;
   overflow: hidden;
   color: #c5ced6;
   font-size: 13px;
@@ -663,8 +667,8 @@ body {
 .day-avatar {
   display: grid;
   place-items: center;
-  width: 112px;
-  height: 112px;
+  width: 92px;
+  height: 92px;
   border: 1px solid #3b4652;
   border-radius: 50%;
   background: #151a20;

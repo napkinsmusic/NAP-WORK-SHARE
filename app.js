@@ -10,7 +10,9 @@ import {
   serverTimestamp,
   setDoc
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
+import { defaultPhotos } from "./default-photos.js";
 import { boardId, firebaseConfig } from "./firebase-config.js";
+import { people } from "./people.js";
 
 const status = document.getElementById("save-status");
 const today = document.getElementById("today");
@@ -23,6 +25,11 @@ let writeRemote = null;
 let saveSharedImage = null;
 let deleteSharedImage = null;
 const RICH_PREFIX = "<!--nap-rich-->";
+const defaultNames = {
+  4: "JUNSANG",
+  5: "XIAO",
+  6: "SOFIJA"
+};
 const imageCache = new Map();
 let selectedInlineImage = null;
 const IMAGE_RETENTION_MS = 60 * 24 * 60 * 60 * 1000;
@@ -32,7 +39,10 @@ const expiringFieldIds = new Set([
   "memo-0-content",
   "memo-1-content",
   "memo-2-content",
-  "memo-3-content"
+  "memo-3-content",
+  "memo-4-content",
+  "memo-5-content",
+  "memo-6-content"
 ]);
 
 function imageIsExpired(createdAt) {
@@ -855,7 +865,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
   const previousMemo = index === "0" ? readJson("simple-memo") : {};
   const saved = readJson(localKey, previousMemo);
 
-  title.value = saved.title || "";
+  title.value = saved.title || defaultNames[index] || "";
   syncStoryRing();
   content.dataset.placeholder = "메모를 불러오는 중";
   let knownImageIds = getImageIds(content);
@@ -871,10 +881,14 @@ document.querySelectorAll(".memo").forEach((memo) => {
   registerBinding(`memo-${index}-title`, {
     get: () => title.value,
     set: (value, options) => {
+      const fallback = defaultNames[index] || "";
+      const seeded = !value && fallback && options?.force;
+      const next = seeded ? fallback : value;
       const apply = options?.force || document.activeElement !== title;
-      if (apply) title.value = value;
+      if (apply) title.value = next;
       saveLocalMemo();
       syncStoryRing();
+      if (seeded) scheduleSave(`memo-${index}-title`, fallback);
       return apply;
     }
   });
@@ -1185,6 +1199,9 @@ document.querySelectorAll(".memo").forEach((memo) => {
   if (!photoInput) return;
 
   const photoKey = `simple-memo-photo-${index}`;
+  if (!localStorage.getItem(photoKey) && defaultPhotos[index]) {
+    localStorage.setItem(photoKey, defaultPhotos[index]);
+  }
   const savedPhoto = localStorage.getItem(photoKey) || "";
   renderPhoto(photoPicker, photoPreview, savedPhoto);
   if (memo.classList.contains("person-memo")) {
@@ -1385,7 +1402,6 @@ connectFirebase();
 
 function setupDayPopups() {
   const fieldId = "day-popups";
-  const people = ["1", "3"];
   const openButton = document.getElementById("day-open");
   const editor = document.getElementById("day-editor");
   const mobileVisit = document.getElementById("day-mobile");
@@ -1680,12 +1696,12 @@ function setupDayPopups() {
     editor.hidden = true;
   });
 
-  document.querySelectorAll('.memo[data-memo="1"] .memo-title, .memo[data-memo="3"] .memo-title').forEach((input) => {
+  document.querySelectorAll(".person-memo .memo-title").forEach((input) => {
     input.addEventListener("input", refreshFaces);
   });
 
   const faceObserver = new MutationObserver(refreshFaces);
-  document.querySelectorAll('.memo[data-memo="1"] .photo-preview, .memo[data-memo="3"] .photo-preview, .memo[data-memo="1"] .photo-picker, .memo[data-memo="3"] .photo-picker').forEach((node) => {
+  document.querySelectorAll(".person-memo .photo-preview, .person-memo .photo-picker").forEach((node) => {
     faceObserver.observe(node, { attributes: true, attributeFilter: ["src", "class"] });
   });
 }
