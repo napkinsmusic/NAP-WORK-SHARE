@@ -12,7 +12,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import { defaultPhotos } from "./default-photos.js";
 import { boardId, firebaseConfig } from "./firebase-config.js";
-import { people } from "./people.js";
+import { people } from "./people.js?v=20261218h";
 
 const status = document.getElementById("save-status");
 const today = document.getElementById("today");

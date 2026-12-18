@@ -2,7 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebas
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
 import { doc, getFirestore, onSnapshot } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import { boardId, firebaseConfig } from "./firebase-config.js";
-import { people } from "./people.js";
+import { people } from "./people.js?v=20261218h";
 
 const popupId = new URLSearchParams(location.search).get("id") || "";
 const root = document.getElementById("popup");
