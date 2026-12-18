@@ -200,13 +200,21 @@ body {
 }
 
 .person-icon .name-role {
+  position: absolute;
+  z-index: 2;
+  bottom: 8px;
+  left: 50%;
   margin: 0;
   line-height: 0;
+  transform: translateX(-50%);
+  pointer-events: none;
+  filter: drop-shadow(0 1px 1px rgba(0, 0, 0, .75));
 }
 
 .person-icon .crown {
-  width: 28px;
-  height: 20px;
+  display: block;
+  width: 18px;
+  height: 13px;
 }
 
 .name-row.has-role .name-block {

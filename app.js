@@ -865,7 +865,12 @@ document.querySelectorAll(".memo").forEach((memo) => {
   const previousMemo = index === "0" ? readJson("simple-memo") : {};
   const saved = readJson(localKey, previousMemo);
 
-  title.value = saved.title || defaultNames[index] || "";
+  function personName(value) {
+    if (!memo.classList.contains("person-memo")) return value;
+    return String(value || "").toLocaleUpperCase("en-US");
+  }
+
+  title.value = personName(saved.title || defaultNames[index] || "");
   syncStoryRing();
   content.dataset.placeholder = "메모를 불러오는 중";
   let knownImageIds = getImageIds(content);
@@ -883,12 +888,12 @@ document.querySelectorAll(".memo").forEach((memo) => {
     set: (value, options) => {
       const fallback = defaultNames[index] || "";
       const seeded = !value && fallback && options?.force;
-      const next = seeded ? fallback : value;
+      const next = personName(seeded ? fallback : value);
       const apply = options?.force || document.activeElement !== title;
       if (apply) title.value = next;
       saveLocalMemo();
       syncStoryRing();
-      if (seeded) scheduleSave(`memo-${index}-title`, fallback);
+      if (apply && next !== value) scheduleSave(`memo-${index}-title`, next);
       return apply;
     }
   });
@@ -908,6 +913,12 @@ document.querySelectorAll(".memo").forEach((memo) => {
   });
 
   title.addEventListener("input", () => {
+    const next = personName(title.value);
+    if (next !== title.value) {
+      const caret = title.selectionStart;
+      title.value = next;
+      if (caret != null) title.setSelectionRange(caret, caret);
+    }
     saveLocalMemo();
     syncStoryRing();
     scheduleSave(`memo-${index}-title`, title.value);
