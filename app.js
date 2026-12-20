@@ -850,14 +850,28 @@ registerBinding("daily", {
     const apply = options?.force || document.activeElement !== dailyText;
     if (apply) dailyText.value = value;
     localStorage.setItem("daily-text", value);
+    fitDailyText();
     return apply;
   }
 });
 
+function fitDailyText() {
+  dailyText.style.height = "auto";
+  dailyText.style.height = `${dailyText.scrollHeight}px`;
+}
+
+dailyText.addEventListener("keydown", (event) => {
+  if (event.key === "Enter") event.preventDefault();
+});
+
 dailyText.addEventListener("input", () => {
+  fitDailyText();
   localStorage.setItem("daily-text", dailyText.value);
   scheduleSave("daily", dailyText.value);
 });
+
+fitDailyText();
+window.addEventListener("resize", fitDailyText);
 
 function openPerson(memo) {
   const open = !memo.classList.contains("is-open");

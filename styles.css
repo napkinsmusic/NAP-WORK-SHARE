@@ -39,14 +39,19 @@ body {
 .daily-text {
   width: 100%;
   min-width: 0;
+  margin: 0;
+  padding: 0;
   border: 0;
   outline: 0;
+  resize: none;
+  overflow: hidden;
   background: transparent;
   color: #8fffc1;
   font: inherit;
   font-size: 17px;
   font-weight: 700;
   letter-spacing: -.02em;
+  line-height: 1.35;
 }
 
 .daily-text::placeholder,
@@ -670,6 +675,8 @@ body {
     align-items: stretch;
     justify-content: center;
     gap: 5px;
+    height: auto;
+    min-height: 88px;
     padding: 10px 18px;
   }
 
@@ -678,6 +685,22 @@ body {
     width: 100%;
     font-size: 16px;
     line-height: 1.35;
+  }
+
+  .daily-text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  .memo[data-memo="0"] {
+    padding-bottom: 16px;
+  }
+
+  .memo[data-memo="0"] > .memo-content {
+    flex: none;
+    min-height: 0;
+    padding-top: 18px;
+    padding-bottom: 4px;
   }
 
   .memos { padding-bottom: 12px; }
