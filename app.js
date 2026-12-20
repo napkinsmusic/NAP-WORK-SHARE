@@ -1920,9 +1920,10 @@ function setupFinanceRanking() {
     { id: "yeosu", name: "여수명가", color: "#00e85c" },
     { id: "gag", name: "Napkins Gag", color: "#3b6dff" },
     { id: "music", name: "Napkins Music", color: "#ff8c00" },
-    { id: "dosie", name: "Dosie", color: "#ff2d8f" },
-    { id: "nibural", name: "NIBURAL", color: "#00e8ff" }
+    { id: "dosie", name: "Dosie", color: "#9900ff" }
   ];
+  const hiddenIds = ["nibural"];
+  const storedIds = [...projects.map((project) => project.id), ...hiddenIds];
   const visibleCount = 6;
   const chartHeight = 220;
   const padTop = 12;
@@ -1960,9 +1961,9 @@ function setupFinanceRanking() {
     Object.entries(parsed || {}).forEach(([month, values]) => {
       if (!/^\d{4}-\d{2}$/.test(month) || !values || typeof values !== "object") return;
       next[month] = {};
-      projects.forEach((project) => {
-        const value = Number(values[project.id]);
-        next[month][project.id] = Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+      storedIds.forEach((id) => {
+        const value = Number(values[id]);
+        next[month][id] = Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
       });
     });
     return next;
@@ -2021,14 +2022,14 @@ function setupFinanceRanking() {
 
   function valuesOf(month) {
     const values = {};
-    projects.forEach((project) => {
-      values[project.id] = months[month]?.[project.id] || 0;
+    storedIds.forEach((id) => {
+      values[id] = months[month]?.[id] || 0;
     });
     return values;
   }
 
   function sameValues(left, right) {
-    return projects.every((project) => (left?.[project.id] || 0) === (right?.[project.id] || 0));
+    return storedIds.every((id) => (left?.[id] || 0) === (right?.[id] || 0));
   }
 
   function carriedValues(month) {
@@ -2038,7 +2039,7 @@ function setupFinanceRanking() {
   }
 
   function isBlank(values) {
-    return projects.every((project) => (values?.[project.id] || 0) === 0);
+    return storedIds.every((id) => (values?.[id] || 0) === 0);
   }
 
   function currentMonthKey() {
@@ -2405,6 +2406,10 @@ function setupFinanceRanking() {
     const next = {};
     projects.forEach((project) => {
       next[project.id] = parseAmount(form.elements[project.id].value);
+    });
+    const kept = months[month] ? valuesOf(month) : carriedValues(month);
+    hiddenIds.forEach((id) => {
+      next[id] = kept[id] || 0;
     });
     const previous = months[month] ? valuesOf(month) : carriedValues(month);
     const nextMonth = shiftMonth(month, 1);
