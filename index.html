@@ -7,7 +7,7 @@
   <title>NAP Work Sharing</title>
   <link rel="icon" type="image/jpeg" href="./favicon.jpg">
   <link rel="apple-touch-icon" href="./favicon.jpg">
-  <link rel="stylesheet" href="./styles.css?v=20261220f">
+  <link rel="stylesheet" href="./styles.css?v=20261220s">
 </head>
 <body>
   <header class="top-note">
@@ -143,6 +143,18 @@
 
     <section class="memo" data-memo="2">
       <input class="memo-title" type="text" aria-label="오른쪽 메모 제목" placeholder="제목" autocomplete="off">
+      <div id="sales-chart" class="sales-chart" aria-label="누적 매출 그래프">
+        <div class="sales-chart-head">
+          <button type="button" id="sales-open" class="sales-open">입력</button>
+        </div>
+        <ul id="sales-legend" class="sales-legend"></ul>
+        <div class="sales-chart-frame">
+          <div id="sales-chart-y" class="sales-chart-y" aria-hidden="true"></div>
+          <div id="sales-chart-scroll" class="sales-chart-scroll">
+            <svg id="sales-chart-svg" class="sales-chart-svg" role="img" aria-label="누적 매출 선 그래프"></svg>
+          </div>
+        </div>
+      </div>
       <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="오른쪽 메모 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
     </section>
   </main>
@@ -174,8 +186,37 @@
     </form>
   </div>
 
+  <div id="sales-editor" class="day-layer" hidden>
+    <form id="sales-form" class="day-card" role="dialog" aria-modal="true" aria-labelledby="sales-editor-title">
+      <h2 id="sales-editor-title">입력</h2>
+      <p class="day-help">월을 고르고 그때까지의 금액을 넣으면 그래프에 반영됩니다. 다음 달에는 이전 달 금액이 미리 들어가 있어서, 거기에 더해 이어갈 수 있습니다.</p>
+      <label class="day-field">월
+        <input name="month" type="month" required>
+      </label>
+      <label class="day-field">여수명가
+        <input name="yeosu" inputmode="numeric" autocomplete="off" placeholder="0">
+      </label>
+      <label class="day-field">Napkins Gag
+        <input name="gag" inputmode="numeric" autocomplete="off" placeholder="0">
+      </label>
+      <label class="day-field">Napkins Music
+        <input name="music" inputmode="numeric" autocomplete="off" placeholder="0">
+      </label>
+      <label class="day-field">Dosie
+        <input name="dosie" inputmode="numeric" autocomplete="off" placeholder="0">
+      </label>
+      <label class="day-field">NIBURAL
+        <input name="nibural" inputmode="numeric" autocomplete="off" placeholder="0">
+      </label>
+      <div class="day-actions">
+        <button type="submit">저장</button>
+        <button type="button" id="sales-editor-close">닫기</button>
+      </div>
+    </form>
+  </div>
+
   <div id="save-status" class="save-status" role="status" aria-live="polite">연결 중...</div>
   <footer class="production-credit"><span>NAPKINS ARTS PRODUCTION</span></footer>
-  <script type="module" src="./app.js?v=20261220h"></script>
+  <script type="module" src="./app.js?v=20261221a"></script>
 </body>
 </html>

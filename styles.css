@@ -113,6 +113,91 @@ body {
   display: flex;
 }
 
+.sales-chart {
+  padding: 18px 0 8px;
+}
+
+.sales-chart-head {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.sales-open {
+  flex: none;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid #3b4652;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sales-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.sales-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: #c5ced6;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sales-legend i {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.sales-chart-frame {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: stretch;
+  background: #090b0e;
+}
+
+.sales-chart-y {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  padding: 8px 6px 28px 0;
+  color: #66727e;
+  font-size: 10px;
+  font-weight: 700;
+  text-align: right;
+}
+
+.sales-chart-scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  cursor: grab;
+  scrollbar-width: thin;
+  touch-action: pan-x;
+}
+
+.sales-chart-scroll.is-dragging {
+  cursor: grabbing;
+}
+
+.sales-chart-svg {
+  display: block;
+  height: 220px;
+}
+
 .memos {
   display: flex;
   flex-direction: column;

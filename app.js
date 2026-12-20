@@ -4,6 +4,7 @@ import {
   collection,
   deleteDoc,
   doc,
+  getDoc,
   getFirestore,
   onSnapshot,
   runTransaction,
@@ -24,6 +25,26 @@ const remoteReady = new Set();
 let writeRemote = null;
 let saveSharedImage = null;
 let deleteSharedImage = null;
+let startFinanceSalesSync = null;
+let startDurableNotesSync = null;
+const durableStores = {
+  people: {
+    key: "nap-people-notes",
+    ids: ["1", "3", "4", "5", "6"],
+    records: {},
+    editors: {}
+  },
+  projects: {
+    key: "nap-project-notes",
+    ids: ["p1", "p2", "p3", "p4", "p5", "p6"],
+    records: {},
+    editors: {}
+  }
+};
+let durableDb = null;
+let durableUid = "";
+const durableWriteTimers = new Map();
+const durableWriting = new Set();
 const RICH_PREFIX = "<!--nap-rich-->";
 const defaultNames = {
   4: "JUNSANG",
@@ -43,18 +64,7 @@ const PHOTO_KEEP_FROM = Date.parse("2026-12-16T00:00:00+09:00");
 const expiringFieldIds = new Set([
   "daily",
   "memo-0-content",
-  "memo-1-content",
-  "memo-2-content",
-  "memo-3-content",
-  "memo-4-content",
-  "memo-5-content",
-  "memo-6-content",
-  "memo-p1-content",
-  "memo-p2-content",
-  "memo-p3-content",
-  "memo-p4-content",
-  "memo-p5-content",
-  "memo-p6-content"
+  "memo-2-content"
 ]);
 
 function imageIsExpired(createdAt) {
@@ -858,8 +868,312 @@ function openPerson(memo) {
   });
 }
 
+function durableKindFor(memo) {
+  if (memo.classList.contains("person-memo")) return "people";
+  if (memo.classList.contains("project-memo")) return "projects";
+  return "";
+}
+
+function emptyDurableNote() {
+  return {
+    revision: 0,
+    syncedRevision: 0,
+    updatedAt: 0,
+    pending: false,
+    title: "",
+    content: "",
+    photo: ""
+  };
+}
+
+function normalizeDurableNote(raw) {
+  const note = emptyDurableNote();
+  if (!raw || typeof raw !== "object") return note;
+  note.revision = Math.max(0, Math.round(Number(raw.revision) || 0));
+  note.syncedRevision = Math.max(0, Math.round(Number(raw.syncedRevision) || 0));
+  note.updatedAt = Math.max(0, Number(raw.updatedAt) || 0);
+  note.pending = Boolean(raw.pending);
+  note.title = String(raw.title || "");
+  note.content = String(raw.content || "");
+  note.photo = String(raw.photo || "");
+  return note;
+}
+
+function persistDurableStore(kind) {
+  const store = durableStores[kind];
+  localStorage.setItem(store.key, JSON.stringify(store.records));
+}
+
+function loadDurableStores() {
+  Object.keys(durableStores).forEach((kind) => {
+    const store = durableStores[kind];
+    let parsed = {};
+    try {
+      parsed = JSON.parse(localStorage.getItem(store.key) || "{}") || {};
+    } catch {
+      parsed = {};
+    }
+    store.ids.forEach((id) => {
+      if (parsed[id]) {
+        store.records[id] = normalizeDurableNote(parsed[id]);
+        return;
+      }
+      const legacy = readJson(`simple-memo-${id}`, {});
+      const photo = kind === "people" ? (localStorage.getItem(`simple-memo-photo-${id}`) || "") : "";
+      const title = String(legacy.title || defaultNames[id] || "");
+      const content = String(legacy.contentHtml || "");
+      store.records[id] = {
+        revision: title || content || photo ? 1 : 0,
+        syncedRevision: 0,
+        updatedAt: Date.now(),
+        pending: Boolean(title || content || photo),
+        title,
+        content,
+        photo
+      };
+    });
+    persistDurableStore(kind);
+  });
+}
+
+function durableNoteUsesImage(imageId) {
+  if (!imageId) return false;
+  if (document.querySelector(`.person-memo img[data-image-id="${CSS.escape(imageId)}"], .project-memo img[data-image-id="${CSS.escape(imageId)}"]`)) {
+    return true;
+  }
+  return Object.values(durableStores).some((store) => (
+    Object.values(store.records).some((note) => String(note.content || "").includes(imageId))
+  ));
+}
+
+function noteIsBlank(value) {
+  return !String(value || "").replace(RICH_PREFIX, "").replace(/<br\s*\/?>/gi, "").replace(/&nbsp;/gi, "").trim();
+}
+
+function queueDurableSave(kind, id) {
+  const key = `${kind}:${id}`;
+  clearTimeout(durableWriteTimers.get(key));
+  durableWriteTimers.set(key, setTimeout(() => {
+    flushDurableSave(kind, id);
+  }, 250));
+}
+
+function markDurableEdit(kind, id, patch) {
+  const store = durableStores[kind];
+  const current = store.records[id] || emptyDurableNote();
+  store.records[id] = {
+    ...current,
+    ...patch,
+    revision: current.revision + 1,
+    updatedAt: Date.now(),
+    pending: true
+  };
+  persistDurableStore(kind);
+  queueDurableSave(kind, id);
+}
+
+async function flushDurableSave(kind, id) {
+  const key = `${kind}:${id}`;
+  const store = durableStores[kind];
+  const outgoing = store.records[id];
+  if (!durableDb || !durableUid || !outgoing?.pending || durableWriting.has(key)) return;
+  durableWriting.add(key);
+  setStatus(kind === "people" ? "사람 메모 저장 중..." : "프로젝트 메모 저장 중...");
+  try {
+    const noteRef = doc(durableDb, "boards", boardId, kind, id);
+    let savedRevision = 0;
+    let keptRemote = null;
+    await runTransaction(durableDb, async (transaction) => {
+      const snapshot = await transaction.get(noteRef);
+      const remoteRevision = snapshot.exists() ? Math.max(0, Math.round(Number(snapshot.data().revision) || 0)) : 0;
+      const remoteContent = snapshot.exists() ? String(snapshot.data().content || "") : "";
+      if (
+        snapshot.exists()
+        && remoteRevision > outgoing.syncedRevision
+        && noteIsBlank(outgoing.content)
+        && !noteIsBlank(remoteContent)
+      ) {
+        keptRemote = {
+          title: String(snapshot.data().title || ""),
+          content: remoteContent,
+          photo: String(snapshot.data().photo || ""),
+          revision: remoteRevision
+        };
+        savedRevision = -1;
+        return;
+      }
+      const nextRevision = Math.max(outgoing.revision, remoteRevision + 1);
+      transaction.set(noteRef, {
+        title: outgoing.title,
+        content: outgoing.content,
+        photo: outgoing.photo || "",
+        revision: nextRevision,
+        updatedAt: serverTimestamp(),
+        updatedBy: durableUid
+      });
+      savedRevision = nextRevision;
+    });
+    const current = store.records[id];
+    if (savedRevision === -1 && keptRemote) {
+      store.records[id] = {
+        revision: keptRemote.revision,
+        syncedRevision: keptRemote.revision,
+        updatedAt: Date.now(),
+        pending: false,
+        title: keptRemote.title,
+        content: keptRemote.content,
+        photo: keptRemote.photo
+      };
+      persistDurableStore(kind);
+      store.editors[id]?.apply(store.records[id]);
+      setStatus("이전 메모를 유지함", "connected");
+      return;
+    }
+    if (savedRevision && current.pending && current.updatedAt === outgoing.updatedAt) {
+      current.revision = savedRevision;
+      current.syncedRevision = savedRevision;
+      current.pending = false;
+      persistDurableStore(kind);
+      setStatus(kind === "people" ? "사람 메모 저장됨" : "프로젝트 메모 저장됨", "connected");
+    } else if (current.pending) {
+      queueDurableSave(kind, id);
+    }
+  } catch (error) {
+    console.error(error);
+    setStatus(kind === "people" ? "사람 메모 저장 실패" : "프로젝트 메모 저장 실패", "error");
+    durableWriteTimers.set(key, setTimeout(() => flushDurableSave(kind, id), 2000));
+  } finally {
+    durableWriting.delete(key);
+  }
+}
+
+function applyDurableNote(kind, id, remote) {
+  const store = durableStores[kind];
+  const local = store.records[id] || emptyDurableNote();
+  const remoteRevision = Math.max(0, Math.round(Number(remote.revision) || 0));
+  const remoteNote = {
+    title: String(remote.title || ""),
+    content: String(remote.content || ""),
+    photo: String(remote.photo || "")
+  };
+  const editor = store.editors[id];
+  if (local.pending) {
+    if (
+      remoteRevision >= local.revision
+      && remoteNote.title === local.title
+      && remoteNote.content === local.content
+      && remoteNote.photo === local.photo
+    ) {
+      local.revision = remoteRevision;
+      local.syncedRevision = remoteRevision;
+      local.pending = false;
+      persistDurableStore(kind);
+    }
+    return;
+  }
+  if (remoteRevision < local.revision) {
+    local.pending = true;
+    persistDurableStore(kind);
+    queueDurableSave(kind, id);
+    return;
+  }
+  if (noteIsBlank(remoteNote.content) && !noteIsBlank(local.content) && remoteRevision <= local.revision) {
+    local.pending = true;
+    persistDurableStore(kind);
+    queueDurableSave(kind, id);
+    return;
+  }
+  if (
+    remoteRevision === local.revision
+    && remoteNote.title === local.title
+    && remoteNote.content === local.content
+    && remoteNote.photo === local.photo
+  ) {
+    local.syncedRevision = remoteRevision;
+    persistDurableStore(kind);
+    return;
+  }
+  if (editor?.isEditing()) return;
+  store.records[id] = {
+    revision: Math.max(remoteRevision, local.revision),
+    syncedRevision: remoteRevision,
+    updatedAt: Date.now(),
+    pending: false,
+    title: remoteNote.title,
+    content: remoteNote.content,
+    photo: remoteNote.photo
+  };
+  persistDurableStore(kind);
+  editor?.apply(store.records[id]);
+}
+
+async function seedDurableNote(kind, id) {
+  const store = durableStores[kind];
+  const noteRef = doc(durableDb, "boards", boardId, kind, id);
+  const local = store.records[id] || emptyDurableNote();
+  const [titleSnap, contentSnap, photoSnap] = await Promise.all([
+    getDoc(doc(durableDb, "boards", boardId, "fields", `memo-${id}-title`)),
+    getDoc(doc(durableDb, "boards", boardId, "fields", `memo-${id}-content`)),
+    kind === "people" ? getDoc(doc(durableDb, "boards", boardId, "fields", `memo-${id}-photo`)) : Promise.resolve(null)
+  ]);
+  const legacyTitle = titleSnap.exists() ? String(titleSnap.data().value || "") : "";
+  const legacyContent = contentSnap.exists() ? String(contentSnap.data().value || "") : "";
+  const legacyPhoto = photoSnap?.exists() ? String(photoSnap.data().value || "") : "";
+  const title = local.title || legacyTitle || defaultNames[id] || "";
+  const content = !noteIsBlank(local.content) ? local.content : legacyContent;
+  const photo = local.photo || legacyPhoto;
+  await runTransaction(durableDb, async (transaction) => {
+    const current = await transaction.get(noteRef);
+    if (current.exists()) return;
+    transaction.set(noteRef, {
+      title,
+      content,
+      photo: photo || "",
+      revision: 1,
+      updatedAt: serverTimestamp(),
+      updatedBy: durableUid
+    });
+  });
+}
+
+loadDurableStores();
+
+startDurableNotesSync = (db, uid) => {
+  durableDb = db;
+  durableUid = uid;
+  Object.keys(durableStores).forEach((kind) => {
+    durableStores[kind].ids.forEach((id) => {
+      const noteRef = doc(db, "boards", boardId, kind, id);
+      onSnapshot(noteRef, (snapshot) => {
+        if (!snapshot.exists()) {
+          seedDurableNote(kind, id).catch((error) => {
+            console.error(error);
+            setStatus(kind === "people" ? "사람 메모 저장 실패" : "프로젝트 메모 저장 실패", "error");
+          });
+          return;
+        }
+        applyDurableNote(kind, id, snapshot.data());
+        if (durableStores[kind].records[id]?.pending) queueDurableSave(kind, id);
+      }, (error) => {
+        console.error(error);
+        setStatus(kind === "people" ? "사람 메모 연결 오류" : "프로젝트 메모 연결 오류", "error");
+      });
+      if (durableStores[kind].records[id]?.pending) queueDurableSave(kind, id);
+    });
+  });
+};
+
+window.addEventListener("pagehide", () => {
+  Object.keys(durableStores).forEach((kind) => {
+    durableStores[kind].ids.forEach((id) => {
+      if (durableStores[kind].records[id]?.pending) flushDurableSave(kind, id);
+    });
+  });
+});
+
 document.querySelectorAll(".memo").forEach((memo) => {
   const index = memo.dataset.memo;
+  const durableKind = durableKindFor(memo);
   const localKey = `simple-memo-${index}`;
   const title = memo.querySelector(".memo-title");
   const content = memo.querySelector(".memo-content");
@@ -875,7 +1189,10 @@ document.querySelectorAll(".memo").forEach((memo) => {
     photoPicker.closest(".name-row")?.classList.toggle("has-role", isShimizu);
   }
   const previousMemo = index === "0" ? readJson("simple-memo") : {};
-  const saved = readJson(localKey, previousMemo);
+  const durableNote = durableKind ? durableStores[durableKind].records[index] : null;
+  const saved = durableNote
+    ? { title: durableNote.title, contentHtml: durableNote.content }
+    : readJson(localKey, previousMemo);
 
   function personName(value) {
     if (!memo.classList.contains("person-memo")) return value;
@@ -884,7 +1201,12 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
   title.value = personName(saved.title || defaultNames[index] || "");
   syncStoryRing();
-  content.dataset.placeholder = "메모를 불러오는 중";
+  if (durableKind && saved.contentHtml) {
+    setEditorValue(content, saved.contentHtml);
+    content.dataset.placeholder = "내용을 입력하세요";
+  } else {
+    content.dataset.placeholder = "메모를 불러오는 중";
+  }
   let knownImageIds = getImageIds(content);
   let resizeState = null;
 
@@ -895,7 +1217,35 @@ document.querySelectorAll(".memo").forEach((memo) => {
     }));
   }
 
-  registerBinding(`memo-${index}-title`, {
+  function saveDurableMemo() {
+    if (!durableKind) return;
+    const photo = photoInput ? (localStorage.getItem(`simple-memo-photo-${index}`) || "") : "";
+    markDurableEdit(durableKind, index, {
+      title: title.value,
+      content: getEditorValue(content),
+      photo
+    });
+  }
+
+  if (durableKind) {
+    durableStores[durableKind].editors[index] = {
+      isEditing: () => document.activeElement === title || document.activeElement === content,
+      apply: (note) => {
+        title.value = personName(note.title || defaultNames[index] || "");
+        setEditorValue(content, note.content || "");
+        content.dataset.placeholder = "내용을 입력하세요";
+        knownImageIds = getImageIds(content);
+        saveLocalMemo();
+        syncStoryRing();
+        if (photoPicker) {
+          localStorage.setItem(`simple-memo-photo-${index}`, note.photo || "");
+          renderPhoto(photoPicker, photoPreview, note.photo || "");
+        }
+      }
+    };
+  }
+
+  if (!durableKind) registerBinding(`memo-${index}-title`, {
     get: () => title.value,
     set: (value, options) => {
       const fallback = defaultNames[index] || "";
@@ -910,7 +1260,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
     }
   });
 
-  registerBinding(`memo-${index}-content`, {
+  if (!durableKind) registerBinding(`memo-${index}-content`, {
     get: () => getEditorValue(content),
     set: (value, options) => {
       const apply = options?.force || document.activeElement !== content;
@@ -933,7 +1283,8 @@ document.querySelectorAll(".memo").forEach((memo) => {
     }
     saveLocalMemo();
     syncStoryRing();
-    scheduleSave(`memo-${index}-title`, title.value);
+    if (durableKind) saveDurableMemo();
+    else scheduleSave(`memo-${index}-title`, title.value);
   });
 
   let adoptingImages = false;
@@ -1066,7 +1417,8 @@ document.querySelectorAll(".memo").forEach((memo) => {
     }
     knownImageIds = currentImageIds;
     saveLocalMemo();
-    scheduleSave(`memo-${index}-content`, getEditorValue(content));
+    if (durableKind) saveDurableMemo();
+    else scheduleSave(`memo-${index}-content`, getEditorValue(content));
   });
 
   content.addEventListener("pointerdown", (event) => {
@@ -1222,6 +1574,9 @@ document.querySelectorAll(".memo").forEach((memo) => {
   if (!photoInput) return;
 
   const photoKey = `simple-memo-photo-${index}`;
+  if (durableKind === "people" && durableNote?.photo) {
+    localStorage.setItem(photoKey, durableNote.photo);
+  }
   if (!localStorage.getItem(photoKey) && defaultPhotos[index]) {
     localStorage.setItem(photoKey, defaultPhotos[index]);
   }
@@ -1248,7 +1603,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
     });
   }
 
-  registerBinding(`memo-${index}-photo`, {
+  if (!durableKind) registerBinding(`memo-${index}-photo`, {
     get: () => localStorage.getItem(photoKey) || "",
     set: (value) => {
       localStorage.setItem(photoKey, value);
@@ -1265,7 +1620,8 @@ document.querySelectorAll(".memo").forEach((memo) => {
       const photo = await compressPhoto(file);
       localStorage.setItem(photoKey, photo);
       renderPhoto(photoPicker, photoPreview, photo);
-      scheduleSave(`memo-${index}-photo`, photo);
+      if (durableKind) saveDurableMemo();
+      else scheduleSave(`memo-${index}-photo`, photo);
     } catch (error) {
       console.error(error);
       setStatus("사진 처리 실패", "error");
@@ -1318,7 +1674,7 @@ async function connectFirebase() {
           if (selectedInlineImage?.dataset.imageId === change.doc.id) clearSelectedImage();
           const createdAt = change.doc.data()?.createdAt?.toMillis?.();
           const expired = expiredImageIds.delete(change.doc.id) || imageIsExpired(createdAt);
-          if (!expired) continue;
+          if (!expired || durableNoteUsesImage(change.doc.id)) continue;
           const editors = new Set();
           document.querySelectorAll(`img[data-image-id="${CSS.escape(change.doc.id)}"]`)
             .forEach((image) => {
@@ -1330,7 +1686,7 @@ async function connectFirebase() {
         } else {
           const imageData = change.doc.data();
           const createdAt = imageData.createdAt?.toMillis?.();
-          if (imageIsExpired(createdAt)) {
+          if (imageIsExpired(createdAt) && !durableNoteUsesImage(change.doc.id)) {
             expiredImageIds.add(change.doc.id);
             deleteSharedImage(change.doc.id);
             continue;
@@ -1413,6 +1769,8 @@ async function connectFirebase() {
       });
     }
 
+    startFinanceSalesSync?.(db, credential.user.uid);
+    startDurableNotesSync?.(db, credential.user.uid);
     setStatus("실시간 공유 연결됨", "connected");
   } catch (error) {
     console.error(error);
@@ -1421,6 +1779,7 @@ async function connectFirebase() {
 }
 
 setupProjectIcons();
+setupFinanceRanking();
 setupDayPopups();
 connectFirebase();
 
@@ -1525,6 +1884,562 @@ function setupProjectIcons() {
     const icon = event.target.closest(".project-icon");
     if (!icon) return;
     openProject(icon.dataset.project);
+  });
+}
+
+function setupFinanceRanking() {
+  const chart = document.getElementById("sales-chart");
+  const svg = document.getElementById("sales-chart-svg");
+  const scroller = document.getElementById("sales-chart-scroll");
+  const yAxis = document.getElementById("sales-chart-y");
+  const legend = document.getElementById("sales-legend");
+  const openButton = document.getElementById("sales-open");
+  const editor = document.getElementById("sales-editor");
+  const form = document.getElementById("sales-form");
+  const closeButton = document.getElementById("sales-editor-close");
+  if (!chart || !svg || !scroller || !form) return;
+
+  const storageKey = "nap-finance-monthly-sales";
+  const legacyStorageKey = "finance-monthly-sales";
+  const legacyFieldId = "finance-monthly-sales";
+  const projects = [
+    { id: "yeosu", name: "여수명가", color: "#00e85c" },
+    { id: "gag", name: "Napkins Gag", color: "#3b6dff" },
+    { id: "music", name: "Napkins Music", color: "#ff8c00" },
+    { id: "dosie", name: "Dosie", color: "#ff2d8f" },
+    { id: "nibural", name: "NIBURAL", color: "#00e8ff" }
+  ];
+  const visibleCount = 6;
+  const chartHeight = 220;
+  const padTop = 12;
+  const padBottom = 28;
+  let monthWidth = 64;
+  let salesRecord = loadSalesRecord();
+  let months = readMonths(salesRecord.value);
+  let drag = null;
+  let userDragged = false;
+  let salesDb = null;
+  let salesUid = "";
+  let salesWriteTimer = 0;
+  let salesWriting = false;
+  let salesSeeded = false;
+
+  localStorage.removeItem("finance-sales");
+
+  legend.replaceChildren();
+  projects.forEach((project) => {
+    const item = document.createElement("li");
+    const swatch = document.createElement("i");
+    swatch.style.background = project.color;
+    item.append(swatch, document.createTextNode(project.name));
+    legend.append(item);
+  });
+
+  function readMonths(raw) {
+    let parsed = {};
+    try {
+      parsed = JSON.parse(raw || "{}");
+    } catch {
+      parsed = {};
+    }
+    const next = {};
+    Object.entries(parsed || {}).forEach(([month, values]) => {
+      if (!/^\d{4}-\d{2}$/.test(month) || !values || typeof values !== "object") return;
+      next[month] = {};
+      projects.forEach((project) => {
+        const value = Number(values[project.id]);
+        next[month][project.id] = Number.isFinite(value) && value > 0 ? Math.round(value) : 0;
+      });
+    });
+    return next;
+  }
+
+  function currentValue() {
+    return JSON.stringify(months);
+  }
+
+  function parseAmount(value) {
+    const digits = String(value || "").replace(/[^\d]/g, "");
+    if (!digits) return 0;
+    return Math.min(Number(digits), 999999999999);
+  }
+
+  function formatTick(value) {
+    if (value >= 100000000) return `${Math.round(value / 100000000)}억`;
+    if (value >= 10000) return `${Math.round(value / 10000)}만`;
+    return value.toLocaleString("ko-KR");
+  }
+
+  function monthKeys() {
+    const start = "2026-09";
+    const end = "2027-12";
+    const keys = [];
+    let [y, m] = start.split("-").map(Number);
+    const [endY, endM] = end.split("-").map(Number);
+    while (y < endY || (y === endY && m <= endM)) {
+      keys.push(`${y}-${String(m).padStart(2, "0")}`);
+      m += 1;
+      if (m > 12) {
+        m = 1;
+        y += 1;
+      }
+    }
+    return keys;
+  }
+
+  function amountAt(month, id) {
+    return months[month]?.[id] || 0;
+  }
+
+  function shiftMonth(month, delta) {
+    let [year, mon] = month.split("-").map(Number);
+    mon += delta;
+    while (mon > 12) {
+      mon -= 12;
+      year += 1;
+    }
+    while (mon < 1) {
+      mon += 12;
+      year -= 1;
+    }
+    return `${year}-${String(mon).padStart(2, "0")}`;
+  }
+
+  function valuesOf(month) {
+    const values = {};
+    projects.forEach((project) => {
+      values[project.id] = months[month]?.[project.id] || 0;
+    });
+    return values;
+  }
+
+  function sameValues(left, right) {
+    return projects.every((project) => (left?.[project.id] || 0) === (right?.[project.id] || 0));
+  }
+
+  function carriedValues(month) {
+    const keys = Object.keys(months).filter((key) => key < month).sort();
+    const previous = keys[keys.length - 1];
+    return previous ? valuesOf(previous) : valuesOf("");
+  }
+
+  function isBlank(values) {
+    return projects.every((project) => (values?.[project.id] || 0) === 0);
+  }
+
+  function currentMonthKey() {
+    return new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Seoul",
+      year: "numeric",
+      month: "2-digit"
+    }).format(new Date()).slice(0, 7);
+  }
+
+  function defaultStartIndex(keys) {
+    const current = currentMonthKey();
+    let currentIndex = keys.indexOf(current);
+    if (currentIndex < 0) currentIndex = current < keys[0] ? 0 : keys.length - 1;
+    const start = currentIndex - 2;
+    const maxStart = Math.max(0, keys.length - visibleCount);
+    return Math.min(Math.max(start, 0), maxStart);
+  }
+
+  function measureMonthWidth() {
+    monthWidth = (scroller.clientWidth || 280) / visibleCount;
+  }
+
+  function placeDefaultView() {
+    scroller.scrollLeft = defaultStartIndex(monthKeys()) * monthWidth;
+  }
+
+  function render() {
+    const keys = monthKeys();
+    measureMonthWidth();
+    const width = keys.length * monthWidth;
+    const plotHeight = chartHeight - padTop - padBottom;
+    const max = Math.max(0, ...keys.flatMap((month) => projects.map((project) => amountAt(month, project.id))));
+    const scaleMax = max || 1;
+    svg.setAttribute("viewBox", `0 0 ${width} ${chartHeight}`);
+    svg.setAttribute("width", String(width));
+    svg.setAttribute("height", String(chartHeight));
+    svg.replaceChildren();
+
+    const ns = "http://www.w3.org/2000/svg";
+    for (let step = 0; step <= 4; step += 1) {
+      const y = padTop + (plotHeight * step) / 4;
+      const line = document.createElementNS(ns, "line");
+      line.setAttribute("x1", "0");
+      line.setAttribute("x2", String(width));
+      line.setAttribute("y1", String(y));
+      line.setAttribute("y2", String(y));
+      line.setAttribute("stroke", "#24303a");
+      line.setAttribute("stroke-width", "1");
+      svg.append(line);
+    }
+
+    keys.forEach((month, index) => {
+      const x = index * monthWidth + monthWidth / 2;
+      const label = document.createElementNS(ns, "text");
+      label.setAttribute("x", String(x));
+      label.setAttribute("y", String(chartHeight - 8));
+      label.setAttribute("fill", "#8b97a3");
+      label.setAttribute("font-size", "11");
+      label.setAttribute("font-weight", "700");
+      label.setAttribute("text-anchor", "middle");
+      const [year, mon] = month.split("-");
+      label.textContent = mon === "01" || index === 0 ? `${year.slice(2)}.${mon}` : `${Number(mon)}월`;
+      svg.append(label);
+    });
+
+    projects.forEach((project) => {
+      const entered = keys
+        .map((month, index) => ({ month, index }))
+        .filter(({ month }) => months[month]);
+      const points = entered.map(({ month, index }) => {
+        const x = index * monthWidth + monthWidth / 2;
+        const y = padTop + plotHeight - (amountAt(month, project.id) / scaleMax) * plotHeight;
+        return `${x},${y}`;
+      });
+      if (points.length === 1) {
+        const [x, y] = points[0].split(",").map(Number);
+        const line = document.createElementNS(ns, "line");
+        line.setAttribute("x1", String(x - 8));
+        line.setAttribute("x2", String(x + 8));
+        line.setAttribute("y1", String(y));
+        line.setAttribute("y2", String(y));
+        line.setAttribute("stroke", project.color);
+        line.setAttribute("stroke-width", "2.5");
+        line.setAttribute("stroke-linecap", "round");
+        svg.append(line);
+      } else if (points.length > 1) {
+        const line = document.createElementNS(ns, "polyline");
+        line.setAttribute("points", points.join(" "));
+        line.setAttribute("fill", "none");
+        line.setAttribute("stroke", project.color);
+        line.setAttribute("stroke-width", "2.5");
+        line.setAttribute("stroke-linejoin", "round");
+        line.setAttribute("stroke-linecap", "round");
+        svg.append(line);
+      }
+    });
+
+    yAxis.replaceChildren();
+    for (let step = 4; step >= 0; step -= 1) {
+      const tick = document.createElement("span");
+      tick.textContent = max ? formatTick(Math.round((max * step) / 4)) : "0";
+      yAxis.append(tick);
+    }
+  }
+
+  function fillForm(month) {
+    form.elements.month.value = month;
+    const source = months[month] ? valuesOf(month) : carriedValues(month);
+    projects.forEach((project) => {
+      const value = source[project.id] || 0;
+      form.elements[project.id].value = value ? String(value) : "";
+    });
+  }
+
+  function openEditor() {
+    const now = new Date();
+    const month = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    fillForm(months[month] ? month : month);
+    editor.hidden = false;
+    form.elements.month.focus();
+  }
+
+  function emptySalesRecord() {
+    return { revision: 0, syncedRevision: 0, updatedAt: 0, pending: false, value: "{}" };
+  }
+
+  function parseSalesRecord(raw) {
+    try {
+      const parsed = JSON.parse(raw || "null");
+      if (!parsed || typeof parsed !== "object") return null;
+      const value = typeof parsed.value === "string" ? parsed.value : "";
+      if (!value) return null;
+      return {
+        revision: Math.max(0, Math.round(Number(parsed.revision) || 0)),
+        syncedRevision: Math.max(0, Math.round(Number(parsed.syncedRevision) || 0)),
+        updatedAt: Math.max(0, Number(parsed.updatedAt) || 0),
+        pending: Boolean(parsed.pending),
+        value
+      };
+    } catch {
+      return null;
+    }
+  }
+
+  function loadSalesRecord() {
+    const saved = parseSalesRecord(localStorage.getItem(storageKey));
+    if (saved) return saved;
+    const legacy = localStorage.getItem(legacyStorageKey);
+    if (legacy) {
+      const migrated = {
+        revision: 1,
+        syncedRevision: 0,
+        updatedAt: Date.now(),
+        pending: true,
+        value: JSON.stringify(readMonths(legacy))
+      };
+      localStorage.setItem(storageKey, JSON.stringify(migrated));
+      return migrated;
+    }
+    return emptySalesRecord();
+  }
+
+  function writeSalesRecord(next) {
+    salesRecord = next;
+    localStorage.setItem(storageKey, JSON.stringify(next));
+  }
+
+  function applySalesValue(value) {
+    months = readMonths(value);
+    const leftMonth = monthWidth ? scroller.scrollLeft / monthWidth : 0;
+    render();
+    if (userDragged) scroller.scrollLeft = leftMonth * monthWidth;
+    else placeDefaultView();
+  }
+
+  function mergeSalesValues(baseRaw, overlayRaw) {
+    const merged = readMonths(baseRaw);
+    const overlay = readMonths(overlayRaw);
+    Object.keys(overlay).forEach((month) => {
+      merged[month] = overlay[month];
+    });
+    return JSON.stringify(merged);
+  }
+
+  function salesRichness(raw) {
+    const parsed = readMonths(raw);
+    return Object.keys(parsed).length;
+  }
+
+  function saveMonths() {
+    const value = currentValue();
+    writeSalesRecord({
+      revision: salesRecord.revision + 1,
+      syncedRevision: salesRecord.syncedRevision,
+      updatedAt: Date.now(),
+      pending: true,
+      value
+    });
+    queueSalesWrite();
+  }
+
+  function queueSalesWrite() {
+    if (!salesDb || !salesUid) return;
+    clearTimeout(salesWriteTimer);
+    salesWriteTimer = setTimeout(() => {
+      flushSalesWrite();
+    }, 200);
+  }
+
+  async function flushSalesWrite() {
+    if (!salesDb || !salesUid || salesWriting || !salesRecord.pending) return;
+    salesWriting = true;
+    const outgoing = { ...salesRecord };
+    setStatus("매출 저장 중...");
+    try {
+      const salesRef = doc(salesDb, "boards", boardId, "finance", "monthly-sales");
+      let saved = null;
+      await runTransaction(salesDb, async (transaction) => {
+        const snapshot = await transaction.get(salesRef);
+        const remoteRevision = snapshot.exists() ? Math.max(0, Math.round(Number(snapshot.data().revision) || 0)) : 0;
+        const remoteValue = snapshot.exists() ? String(snapshot.data().value ?? "") : "";
+        let nextValue = outgoing.value;
+        if (snapshot.exists() && remoteRevision > outgoing.syncedRevision && remoteValue !== outgoing.value) {
+          nextValue = mergeSalesValues(remoteValue, outgoing.value);
+        }
+        const nextRevision = Math.max(outgoing.revision, remoteRevision + 1);
+        transaction.set(salesRef, {
+          value: nextValue,
+          revision: nextRevision,
+          updatedAt: serverTimestamp(),
+          updatedBy: salesUid
+        });
+        saved = { value: nextValue, revision: nextRevision };
+      });
+      if (saved && salesRecord.updatedAt === outgoing.updatedAt && (salesRecord.value === outgoing.value || salesRecord.value === saved.value)) {
+        writeSalesRecord({
+          revision: saved.revision,
+          syncedRevision: saved.revision,
+          updatedAt: outgoing.updatedAt,
+          pending: false,
+          value: saved.value
+        });
+        if (saved.value !== outgoing.value) applySalesValue(saved.value);
+        setStatus("매출 저장됨", "connected");
+      } else if (salesRecord.pending) {
+        queueSalesWrite();
+      } else if (saved) {
+        setStatus("매출 저장됨", "connected");
+      }
+    } catch (error) {
+      console.error(error);
+      setStatus("매출 저장 실패", "error");
+      salesWriteTimer = setTimeout(() => {
+        flushSalesWrite();
+      }, 2000);
+    } finally {
+      salesWriting = false;
+    }
+  }
+
+  async function seedSalesDocument() {
+    if (!salesDb || !salesUid || salesSeeded) return;
+    salesSeeded = true;
+    const salesRef = doc(salesDb, "boards", boardId, "finance", "monthly-sales");
+    const legacyRef = doc(salesDb, "boards", boardId, "fields", legacyFieldId);
+    await runTransaction(salesDb, async (transaction) => {
+      const current = await transaction.get(salesRef);
+      if (current.exists()) return;
+      const legacy = await transaction.get(legacyRef);
+      const legacyValue = legacy.exists() ? String(legacy.data().value ?? "") : "";
+      const localValue = salesRecord.value;
+      let value = legacyValue || localValue || "{}";
+      if (salesRichness(localValue) || salesRichness(legacyValue)) {
+        value = mergeSalesValues(legacyValue, localValue);
+      }
+      transaction.set(salesRef, {
+        value: JSON.stringify(readMonths(value)),
+        revision: 1,
+        updatedAt: serverTimestamp(),
+        updatedBy: salesUid
+      });
+    });
+  }
+
+  function acceptRemoteSales(remote) {
+    const remoteRevision = Math.max(0, Math.round(Number(remote.revision) || 0));
+    const remoteValue = String(remote.value ?? "");
+    if (salesRecord.pending) {
+      if (remoteValue === salesRecord.value && remoteRevision >= salesRecord.revision) {
+        writeSalesRecord({
+          revision: remoteRevision,
+          syncedRevision: remoteRevision,
+          updatedAt: salesRecord.updatedAt,
+          pending: false,
+          value: salesRecord.value
+        });
+      }
+      return;
+    }
+    if (remoteRevision < salesRecord.revision) {
+      writeSalesRecord({ ...salesRecord, pending: true });
+      queueSalesWrite();
+      return;
+    }
+    if (remoteRevision === salesRecord.revision && remoteValue === salesRecord.value) {
+      writeSalesRecord({ ...salesRecord, syncedRevision: remoteRevision });
+      return;
+    }
+    if (remoteRevision > salesRecord.revision) {
+      const normalized = JSON.stringify(readMonths(remoteValue));
+      writeSalesRecord({
+        revision: remoteRevision,
+        syncedRevision: remoteRevision,
+        updatedAt: Date.now(),
+        pending: false,
+        value: normalized
+      });
+      applySalesValue(normalized);
+      return;
+    }
+    if (remoteValue !== salesRecord.value) {
+      writeSalesRecord({ ...salesRecord, pending: true });
+      queueSalesWrite();
+    }
+  }
+
+  startFinanceSalesSync = (db, uid) => {
+    salesDb = db;
+    salesUid = uid;
+    const salesRef = doc(db, "boards", boardId, "finance", "monthly-sales");
+    onSnapshot(salesRef, (snapshot) => {
+      if (!snapshot.exists()) {
+        seedSalesDocument().catch((error) => {
+          salesSeeded = false;
+          console.error(error);
+          setStatus("매출 저장 실패", "error");
+        });
+        return;
+      }
+      acceptRemoteSales(snapshot.data());
+      if (salesRecord.pending) queueSalesWrite();
+    }, (error) => {
+      console.error(error);
+      setStatus("매출 연결 오류", "error");
+    });
+    if (salesRecord.pending) queueSalesWrite();
+  };
+
+  openButton.addEventListener("click", openEditor);
+  closeButton.addEventListener("click", () => {
+    editor.hidden = true;
+  });
+  editor.addEventListener("click", (event) => {
+    if (event.target === editor) editor.hidden = true;
+  });
+  form.elements.month.addEventListener("change", () => {
+    fillForm(form.elements.month.value);
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const month = form.elements.month.value;
+    if (!/^\d{4}-\d{2}$/.test(month)) return;
+    const next = {};
+    projects.forEach((project) => {
+      next[project.id] = parseAmount(form.elements[project.id].value);
+    });
+    const previous = months[month] ? valuesOf(month) : carriedValues(month);
+    const nextMonth = shiftMonth(month, 1);
+    const following = months[nextMonth];
+    const followingWasCarry = !following || sameValues(following, previous);
+    if (isBlank(next)) delete months[month];
+    else months[month] = next;
+    if (followingWasCarry) {
+      if (isBlank(next)) delete months[nextMonth];
+      else months[nextMonth] = { ...next };
+    }
+    saveMonths();
+    render();
+    editor.hidden = true;
+    const index = monthKeys().indexOf(month);
+    if (index >= 0) {
+      scroller.scrollLeft = Math.max(0, index * monthWidth - 24);
+      userDragged = true;
+    }
+  });
+
+  scroller.addEventListener("pointerdown", (event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    drag = { x: event.clientX, left: scroller.scrollLeft };
+    scroller.setPointerCapture(event.pointerId);
+    scroller.classList.add("is-dragging");
+  });
+  scroller.addEventListener("pointermove", (event) => {
+    if (!drag) return;
+    scroller.scrollLeft = drag.left - (event.clientX - drag.x);
+    userDragged = true;
+  });
+  function endDrag() {
+    drag = null;
+    scroller.classList.remove("is-dragging");
+  }
+  scroller.addEventListener("pointerup", endDrag);
+  scroller.addEventListener("pointercancel", endDrag);
+
+  render();
+  placeDefaultView();
+  new ResizeObserver(() => {
+    const leftMonth = monthWidth ? scroller.scrollLeft / monthWidth : 0;
+    render();
+    if (userDragged) scroller.scrollLeft = leftMonth * monthWidth;
+    else placeDefaultView();
+  }).observe(scroller);
+  window.addEventListener("pagehide", () => {
+    if (salesRecord.pending) flushSalesWrite();
   });
 }
 
