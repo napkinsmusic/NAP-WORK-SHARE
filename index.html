@@ -7,7 +7,7 @@
   <title>NAP Work Sharing</title>
   <link rel="icon" type="image/jpeg" href="./favicon.jpg">
   <link rel="apple-touch-icon" href="./favicon.jpg">
-  <link rel="stylesheet" href="./styles.css?v=20261218k">
+  <link rel="stylesheet" href="./styles.css?v=20261220f">
 </head>
 <body>
   <header class="top-note">
@@ -94,7 +94,51 @@
 
     <section class="memo" data-memo="0">
       <input class="memo-title" type="text" aria-label="왼쪽 메모 제목" placeholder="제목" autocomplete="off">
+      <div id="project-icons" class="project-icons" aria-label="프로젝트 아이콘">
+        <button type="button" class="project-icon" data-project="p1" draggable="true" aria-pressed="false" aria-label="여수명가">
+          <img src="./project-yeosu.jpg?v=20261220b" alt="여수명가">
+        </button>
+        <button type="button" class="project-icon" data-project="p2" draggable="true" aria-pressed="false" aria-label="달링하버">
+          <img src="./project-darling.jpg?v=20261220c" alt="달링하버">
+        </button>
+        <button type="button" class="project-icon" data-project="p3" draggable="true" aria-pressed="false" aria-label="니부랄">
+          <img src="./project-nibural.jpg?v=20261220e" alt="니부랄">
+        </button>
+        <button type="button" class="project-icon" data-project="p4" draggable="true" aria-pressed="false" aria-label="Napkins Gag">
+          <img src="./project-gag.jpg?v=20261220f" alt="Napkins Gag">
+        </button>
+        <button type="button" class="project-icon" data-project="p5" draggable="true" aria-pressed="false" aria-label="Napkins Music">
+          <img src="./project-music.jpg?v=20261220g" alt="Napkins Music">
+        </button>
+        <button type="button" class="project-icon" data-project="p6" draggable="true" aria-pressed="false" aria-label="Dosie">
+          <img src="./project-dosie.jpg?v=20261220h" alt="Dosie">
+        </button>
+      </div>
       <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="왼쪽 메모 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      <section class="memo project-memo" data-memo="p1">
+        <input class="memo-title" type="text" aria-label="여수명가 제목" placeholder="프로젝트" autocomplete="off">
+        <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="여수명가 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      </section>
+      <section class="memo project-memo" data-memo="p2">
+        <input class="memo-title" type="text" aria-label="달링하버 제목" placeholder="프로젝트" autocomplete="off">
+        <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="달링하버 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      </section>
+      <section class="memo project-memo" data-memo="p3">
+        <input class="memo-title" type="text" aria-label="니부랄 제목" placeholder="프로젝트" autocomplete="off">
+        <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="니부랄 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      </section>
+      <section class="memo project-memo" data-memo="p4">
+        <input class="memo-title" type="text" aria-label="Napkins Gag 제목" placeholder="프로젝트" autocomplete="off">
+        <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Napkins Gag 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      </section>
+      <section class="memo project-memo" data-memo="p5">
+        <input class="memo-title" type="text" aria-label="Napkins Music 제목" placeholder="프로젝트" autocomplete="off">
+        <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Napkins Music 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      </section>
+      <section class="memo project-memo" data-memo="p6">
+        <input class="memo-title" type="text" aria-label="Dosie 제목" placeholder="프로젝트" autocomplete="off">
+        <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Dosie 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      </section>
     </section>
 
     <section class="memo" data-memo="2">
@@ -132,6 +176,6 @@
 
   <div id="save-status" class="save-status" role="status" aria-live="polite">연결 중...</div>
   <footer class="production-credit"><span>NAPKINS ARTS PRODUCTION</span></footer>
-  <script type="module" src="./app.js?v=20261218h"></script>
+  <script type="module" src="./app.js?v=20261220h"></script>
 </body>
 </html>

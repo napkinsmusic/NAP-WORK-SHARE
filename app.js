@@ -28,7 +28,13 @@ const RICH_PREFIX = "<!--nap-rich-->";
 const defaultNames = {
   4: "JUNSANG",
   5: "XIAO",
-  6: "SOFIJA"
+  6: "SOFIJA",
+  p1: "여수명가",
+  p2: "달링하버",
+  p3: "니부랄",
+  p4: "Napkins Gag",
+  p5: "Napkins Music",
+  p6: "Dosie"
 };
 const imageCache = new Map();
 let selectedInlineImage = null;
@@ -42,7 +48,13 @@ const expiringFieldIds = new Set([
   "memo-3-content",
   "memo-4-content",
   "memo-5-content",
-  "memo-6-content"
+  "memo-6-content",
+  "memo-p1-content",
+  "memo-p2-content",
+  "memo-p3-content",
+  "memo-p4-content",
+  "memo-p5-content",
+  "memo-p6-content"
 ]);
 
 function imageIsExpired(createdAt) {
@@ -1408,8 +1420,113 @@ async function connectFirebase() {
   }
 }
 
+setupProjectIcons();
 setupDayPopups();
 connectFirebase();
+
+function setupProjectIcons() {
+  const board = document.getElementById("project-icons");
+  const host = document.querySelector('.memo[data-memo="0"]');
+  if (!board || !host) return;
+
+  const orderKey = "project-icon-order";
+  let dragId = "";
+  let suppressClick = false;
+
+  function iconIds() {
+    return [...board.querySelectorAll(".project-icon")].map((icon) => icon.dataset.project);
+  }
+
+  function applyOrder(raw) {
+    let parsed = [];
+    try {
+      parsed = JSON.parse(raw || "[]");
+    } catch {
+      parsed = [];
+    }
+    const known = iconIds();
+    const saved = Array.isArray(parsed) ? parsed : [];
+    const ordered = [
+      ...saved.filter((id) => known.includes(id)),
+      ...known.filter((id) => !saved.includes(id))
+    ];
+    ordered.forEach((id) => {
+      const icon = board.querySelector(`.project-icon[data-project="${id}"]`);
+      if (icon) board.append(icon);
+    });
+  }
+
+  function currentOrder() {
+    return JSON.stringify(iconIds());
+  }
+
+  function openProject(id) {
+    const panel = host.querySelector(`.project-memo[data-memo="${id}"]`);
+    if (!panel) return;
+    const open = !panel.classList.contains("is-open");
+    host.classList.toggle("project-open", open);
+    host.querySelectorAll(".project-memo").forEach((memo) => {
+      memo.classList.toggle("is-open", open && memo === panel);
+    });
+    board.querySelectorAll(".project-icon").forEach((icon) => {
+      const selected = open && icon.dataset.project === id;
+      icon.classList.toggle("is-open", selected);
+      icon.setAttribute("aria-pressed", String(selected));
+    });
+  }
+
+  applyOrder(localStorage.getItem(orderKey) || "");
+
+  registerBinding("project-icon-order", {
+    get: () => currentOrder(),
+    set: (value) => {
+      applyOrder(value);
+      localStorage.setItem(orderKey, currentOrder());
+      return true;
+    }
+  });
+
+  board.addEventListener("dragstart", (event) => {
+    const icon = event.target.closest(".project-icon");
+    if (!icon) return;
+    dragId = icon.dataset.project;
+    suppressClick = true;
+    icon.classList.add("is-dragging");
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", dragId);
+  });
+
+  board.addEventListener("dragend", () => {
+    board.querySelectorAll(".project-icon").forEach((icon) => icon.classList.remove("is-dragging"));
+    dragId = "";
+    setTimeout(() => {
+      suppressClick = false;
+    }, 0);
+  });
+
+  board.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    const over = event.target.closest(".project-icon");
+    const dragging = board.querySelector(`.project-icon[data-project="${dragId}"]`);
+    if (!over || !dragging || over === dragging) return;
+    const rect = over.getBoundingClientRect();
+    const before = event.clientX < rect.left + rect.width / 2;
+    board.insertBefore(dragging, before ? over : over.nextSibling);
+  });
+
+  board.addEventListener("drop", (event) => {
+    event.preventDefault();
+    localStorage.setItem(orderKey, currentOrder());
+    scheduleSave("project-icon-order", currentOrder());
+  });
+
+  board.addEventListener("click", (event) => {
+    if (suppressClick) return;
+    const icon = event.target.closest(".project-icon");
+    if (!icon) return;
+    openProject(icon.dataset.project);
+  });
+}
 
 function setupDayPopups() {
   const fieldId = "day-popups";

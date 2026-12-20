@@ -60,6 +60,59 @@ body {
   pointer-events: none;
 }
 
+.project-icons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px 16px;
+  margin: 4px 0 18px;
+}
+
+.project-icon {
+  width: 132px;
+  height: calc(132px * 266 / 451);
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid #3b4652;
+  border-radius: 10px;
+  background: #fff;
+  cursor: grab;
+}
+
+.project-icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.project-icon.is-open {
+  outline: 2px solid #8fffc1;
+  outline-offset: 3px;
+}
+
+.project-icon.is-dragging {
+  opacity: .45;
+  cursor: grabbing;
+}
+
+.memo[data-memo="0"].project-open > .memo-content {
+  display: none;
+}
+
+.memo.project-memo {
+  display: none;
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.memo[data-memo="0"].project-open .memo.project-memo.is-open {
+  display: flex;
+}
+
 .memos {
   display: flex;
   flex-direction: column;
