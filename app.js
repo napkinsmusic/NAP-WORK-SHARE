@@ -1,6 +1,6 @@
-import { defaultPhotos } from "./default-photos.js?v=20261225a";
+import { defaultPhotos } from "./default-photos.js?v=20261225b";
 import { boardId, firebaseConfig } from "./firebase-config.js";
-import { people } from "./people.js?v=20261225a";
+import { people } from "./people.js?v=20261225b";
 
 let collection;
 let deleteDoc;
@@ -1073,7 +1073,9 @@ function loadDurableStores() {
       }
       store.ids.forEach((id) => {
         if (parsed[id]) {
-          store.records[id] = normalizeDurableNote(parsed[id]);
+          const note = normalizeDurableNote(parsed[id]);
+          if (note.pending && note.syncedRevision === 0) note.pending = false;
+          store.records[id] = note;
           return;
         }
         store.records[id] = emptyDurableNote();
@@ -1168,8 +1170,8 @@ async function flushDurableSave(kind, id) {
   if (!durableDb || !durableUid || !outgoing?.pending || durableWriting.has(key)) return;
   durableWriting.add(key);
   setStatus(kind === "people" ? "사람 메모 저장 중..." : "프로젝트 메모 저장 중...");
+  const noteRef = doc(durableDb, "boards", boardId, kind, id);
   try {
-    const noteRef = doc(durableDb, "boards", boardId, kind, id);
     let savedRevision = 0;
     let keptRemote = null;
     await runTransaction(durableDb, async (transaction) => {
@@ -1185,17 +1187,21 @@ async function flushDurableSave(kind, id) {
         savedRevision = -1;
         return;
       }
-      if (snapshot.exists()) {
-        transaction.set(doc(durableDb, "boards", boardId, "noteHistory", `${kind}-${id}-${remoteRevision}`), {
-          kind,
-          id,
-          title: String(snapshot.data().title || ""),
-          content: String(snapshot.data().content || ""),
-          photo: String(snapshot.data().photo || ""),
-          revision: remoteRevision,
-          savedAt: serverTimestamp(),
-          savedBy: durableUid
-        });
+      if (snapshot.exists() && remoteRevision > 0) {
+        const historyRef = doc(durableDb, "boards", boardId, "noteHistory", `${kind}-${id}-${remoteRevision}`);
+        const historySnap = await transaction.get(historyRef);
+        if (!historySnap.exists()) {
+          transaction.set(historyRef, {
+            kind,
+            id,
+            title: String(snapshot.data().title || ""),
+            content: String(snapshot.data().content || ""),
+            photo: String(snapshot.data().photo || ""),
+            revision: remoteRevision,
+            savedAt: serverTimestamp(),
+            savedBy: durableUid
+          });
+        }
       }
       const nextRevision = remoteRevision + 1;
       transaction.set(noteRef, {
@@ -1226,6 +1232,23 @@ async function flushDurableSave(kind, id) {
     }
   } catch (error) {
     console.error(error);
+    if (error?.code === "permission-denied") {
+      try {
+        const snapshot = await getDoc(noteRef);
+        if (snapshot.exists()) {
+          keepRemoteDurableNote(kind, id, {
+            title: String(snapshot.data().title || ""),
+            content: String(snapshot.data().content || ""),
+            photo: String(snapshot.data().photo || ""),
+            revision: Math.max(0, Math.round(Number(snapshot.data().revision) || 0))
+          });
+          setStatus("최신 메모를 유지함", "connected");
+          return;
+        }
+      } catch (readError) {
+        console.error(readError);
+      }
+    }
     setStatus(kind === "people" ? "사람 메모 저장 실패" : "프로젝트 메모 저장 실패", "error");
     durableWriteTimers.set(key, setTimeout(() => flushDurableSave(kind, id), 2000));
   } finally {
@@ -1289,27 +1312,14 @@ function applyDurableNote(kind, id, remote) {
 }
 
 async function seedDurableNote(kind, id) {
-  const store = durableStores[kind];
   const noteRef = doc(durableDb, "boards", boardId, kind, id);
-  const local = store.records[id] || emptyDurableNote();
-  const [titleSnap, contentSnap, photoSnap] = await Promise.all([
-    getDoc(doc(durableDb, "boards", boardId, "fields", `memo-${id}-title`)),
-    getDoc(doc(durableDb, "boards", boardId, "fields", `memo-${id}-content`)),
-    kind === "people" ? getDoc(doc(durableDb, "boards", boardId, "fields", `memo-${id}-photo`)) : Promise.resolve(null)
-  ]);
-  const legacyTitle = titleSnap.exists() ? String(titleSnap.data().value || "") : "";
-  const legacyContent = contentSnap.exists() ? String(contentSnap.data().value || "") : "";
-  const legacyPhoto = photoSnap?.exists() ? String(photoSnap.data().value || "") : "";
-  const title = local.title || legacyTitle || defaultNames[id] || "";
-  const content = !noteIsBlank(local.content) ? local.content : legacyContent;
-  const photo = local.photo || legacyPhoto || (kind === "people" ? (defaultPhotos[id] || "") : "");
   await runTransaction(durableDb, async (transaction) => {
     const current = await transaction.get(noteRef);
     if (current.exists()) return;
     transaction.set(noteRef, {
-      title,
-      content,
-      photo: photo || "",
+      title: defaultNames[id] || "",
+      content: "",
+      photo: kind === "people" ? (defaultPhotos[id] || "") : "",
       revision: 1,
       baseRevision: 0,
       updatedAt: serverTimestamp(),
