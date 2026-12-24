@@ -1,1 +1,1 @@
-export const people = ["1", "3", "5", "4", "6"];
+export const people = ["1", "3", "5", "4", "6", "7"];

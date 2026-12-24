@@ -1,19 +1,19 @@
-import { initializeApp } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js";
-import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js";
-import {
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getFirestore,
-  onSnapshot,
-  runTransaction,
-  serverTimestamp,
-  setDoc
-} from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
-import { defaultPhotos } from "./default-photos.js";
+import { defaultPhotos } from "./default-photos.js?v=20261224a";
 import { boardId, firebaseConfig } from "./firebase-config.js";
-import { people } from "./people.js?v=20261218h";
+import { people } from "./people.js?v=20261224a";
+
+let collection;
+let deleteDoc;
+let doc;
+let getDoc;
+let getFirestore;
+let onSnapshot;
+let runTransaction;
+let serverTimestamp;
+let setDoc;
+let initializeApp;
+let getAuth;
+let signInAnonymously;
 
 const status = document.getElementById("save-status");
 const today = document.getElementById("today");
@@ -30,7 +30,7 @@ let startDurableNotesSync = null;
 const durableStores = {
   people: {
     key: "nap-people-notes",
-    ids: ["1", "3", "4", "5", "6"],
+    ids: ["1", "3", "4", "5", "6", "7"],
     records: {},
     editors: {}
   },
@@ -117,10 +117,54 @@ function registerBinding(fieldId, options) {
   bindings.set(fieldId, options);
 }
 
-function renderPhoto(picker, preview, value) {
+function usablePhoto(value, id) {
+  const photo = String(value || "").trim();
+  if (photo) return photo;
+  return defaultPhotos[id] || "";
+}
+
+function renderPhoto(picker, preview, value, id) {
   if (!picker || !preview) return;
-  preview.src = value || "";
-  picker.classList.toggle("has-photo", Boolean(value));
+  const src = usablePhoto(value, id || picker.closest(".memo")?.dataset.memo);
+  if (src) preview.src = src;
+  else preview.removeAttribute("src");
+  picker.classList.toggle("has-photo", Boolean(src));
+}
+
+function readStoredPhoto(id) {
+  try {
+    return localStorage.getItem(`simple-memo-photo-${id}`) || "";
+  } catch {
+    return "";
+  }
+}
+
+function writeStoredPhoto(id, value) {
+  try {
+    localStorage.setItem(`simple-memo-photo-${id}`, value || "");
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+async function loadFirebaseApi() {
+  const [appModule, authModule, firestoreModule] = await Promise.all([
+    import("https://www.gstatic.com/firebasejs/13.1.0/firebase-app.js"),
+    import("https://www.gstatic.com/firebasejs/13.1.0/firebase-auth.js"),
+    import("https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js")
+  ]);
+  initializeApp = appModule.initializeApp;
+  getAuth = authModule.getAuth;
+  signInAnonymously = authModule.signInAnonymously;
+  collection = firestoreModule.collection;
+  deleteDoc = firestoreModule.deleteDoc;
+  doc = firestoreModule.doc;
+  getDoc = firestoreModule.getDoc;
+  getFirestore = firestoreModule.getFirestore;
+  onSnapshot = firestoreModule.onSnapshot;
+  runTransaction = firestoreModule.runTransaction;
+  serverTimestamp = firestoreModule.serverTimestamp;
+  setDoc = firestoreModule.setDoc;
 }
 
 function compressPhoto(file) {
@@ -915,39 +959,53 @@ function normalizeDurableNote(raw) {
 
 function persistDurableStore(kind) {
   const store = durableStores[kind];
-  localStorage.setItem(store.key, JSON.stringify(store.records));
+  try {
+    localStorage.setItem(store.key, JSON.stringify(store.records));
+  } catch (error) {
+    console.error(error);
+  }
 }
 
 function loadDurableStores() {
-  Object.keys(durableStores).forEach((kind) => {
-    const store = durableStores[kind];
-    let parsed = {};
-    try {
-      parsed = JSON.parse(localStorage.getItem(store.key) || "{}") || {};
-    } catch {
-      parsed = {};
-    }
-    store.ids.forEach((id) => {
-      if (parsed[id]) {
-        store.records[id] = normalizeDurableNote(parsed[id]);
-        return;
+  try {
+    Object.keys(durableStores).forEach((kind) => {
+      const store = durableStores[kind];
+      let parsed = {};
+      try {
+        parsed = JSON.parse(localStorage.getItem(store.key) || "{}") || {};
+      } catch {
+        parsed = {};
       }
-      const legacy = readJson(`simple-memo-${id}`, {});
-      const photo = kind === "people" ? (localStorage.getItem(`simple-memo-photo-${id}`) || "") : "";
-      const title = String(legacy.title || defaultNames[id] || "");
-      const content = String(legacy.contentHtml || "");
-      store.records[id] = {
-        revision: title || content || photo ? 1 : 0,
-        syncedRevision: 0,
-        updatedAt: Date.now(),
-        pending: Boolean(title || content || photo),
-        title,
-        content,
-        photo
-      };
+      store.ids.forEach((id) => {
+        if (parsed[id]) {
+          store.records[id] = normalizeDurableNote(parsed[id]);
+          return;
+        }
+        const legacy = readJson(`simple-memo-${id}`, {});
+        const photo = kind === "people" ? readStoredPhoto(id) : "";
+        const title = String(legacy.title || defaultNames[id] || "");
+        const content = String(legacy.contentHtml || "");
+        store.records[id] = {
+          revision: title || content || photo ? 1 : 0,
+          syncedRevision: 0,
+          updatedAt: Date.now(),
+          pending: Boolean(title || content || photo),
+          title,
+          content,
+          photo
+        };
+      });
+      persistDurableStore(kind);
     });
-    persistDurableStore(kind);
-  });
+  } catch (error) {
+    console.error(error);
+    Object.keys(durableStores).forEach((kind) => {
+      const store = durableStores[kind];
+      store.ids.forEach((id) => {
+        if (!store.records[id]) store.records[id] = emptyDurableNote();
+      });
+    });
+  }
 }
 
 function durableNoteUsesImage(imageId) {
@@ -1115,7 +1173,7 @@ function applyDurableNote(kind, id, remote) {
     pending: false,
     title: remoteNote.title,
     content: remoteNote.content,
-    photo: remoteNote.photo
+    photo: remoteNote.photo || local.photo || (kind === "people" ? (defaultPhotos[id] || "") : "")
   };
   persistDurableStore(kind);
   editor?.apply(store.records[id]);
@@ -1135,7 +1193,7 @@ async function seedDurableNote(kind, id) {
   const legacyPhoto = photoSnap?.exists() ? String(photoSnap.data().value || "") : "";
   const title = local.title || legacyTitle || defaultNames[id] || "";
   const content = !noteIsBlank(local.content) ? local.content : legacyContent;
-  const photo = local.photo || legacyPhoto;
+  const photo = local.photo || legacyPhoto || (kind === "people" ? (defaultPhotos[id] || "") : "");
   await runTransaction(durableDb, async (transaction) => {
     const current = await transaction.get(noteRef);
     if (current.exists()) return;
@@ -1233,7 +1291,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
   function saveDurableMemo() {
     if (!durableKind) return;
-    const photo = photoInput ? (localStorage.getItem(`simple-memo-photo-${index}`) || "") : "";
+    const photo = photoInput ? usablePhoto(readStoredPhoto(index), index) : "";
     markDurableEdit(durableKind, index, {
       title: title.value,
       content: getEditorValue(content),
@@ -1252,8 +1310,9 @@ document.querySelectorAll(".memo").forEach((memo) => {
         saveLocalMemo();
         syncStoryRing();
         if (photoPicker) {
-          localStorage.setItem(`simple-memo-photo-${index}`, note.photo || "");
-          renderPhoto(photoPicker, photoPreview, note.photo || "");
+          const photo = usablePhoto(note.photo, index);
+          writeStoredPhoto(index, photo);
+          renderPhoto(photoPicker, photoPreview, photo, index);
         }
       }
     };
@@ -1587,15 +1646,21 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
   if (!photoInput) return;
 
-  const photoKey = `simple-memo-photo-${index}`;
   if (durableKind === "people" && durableNote?.photo) {
-    localStorage.setItem(photoKey, durableNote.photo);
+    writeStoredPhoto(index, durableNote.photo);
   }
-  if (!localStorage.getItem(photoKey) && defaultPhotos[index]) {
-    localStorage.setItem(photoKey, defaultPhotos[index]);
+  if (!readStoredPhoto(index) && defaultPhotos[index]) {
+    writeStoredPhoto(index, defaultPhotos[index]);
   }
-  const savedPhoto = localStorage.getItem(photoKey) || "";
-  renderPhoto(photoPicker, photoPreview, savedPhoto);
+  const savedPhoto = usablePhoto(readStoredPhoto(index), index);
+  renderPhoto(photoPicker, photoPreview, savedPhoto, index);
+  photoPreview.addEventListener("error", () => {
+    const fallback = defaultPhotos[index] || "";
+    if (fallback && photoPreview.getAttribute("src") !== fallback) {
+      photoPreview.src = fallback;
+      photoPicker.classList.add("has-photo");
+    }
+  });
   if (memo.classList.contains("person-memo")) {
     let pendingOpen = 0;
     photoPicker.tabIndex = 0;
@@ -1618,10 +1683,10 @@ document.querySelectorAll(".memo").forEach((memo) => {
   }
 
   if (!durableKind) registerBinding(`memo-${index}-photo`, {
-    get: () => localStorage.getItem(photoKey) || "",
+    get: () => readStoredPhoto(index),
     set: (value) => {
-      localStorage.setItem(photoKey, value);
-      renderPhoto(photoPicker, photoPreview, value);
+      writeStoredPhoto(index, value);
+      renderPhoto(photoPicker, photoPreview, value, index);
     }
   });
 
@@ -1632,8 +1697,8 @@ document.querySelectorAll(".memo").forEach((memo) => {
     try {
       setStatus("사진 처리 중...");
       const photo = await compressPhoto(file);
-      localStorage.setItem(photoKey, photo);
-      renderPhoto(photoPicker, photoPreview, photo);
+      writeStoredPhoto(index, photo);
+      renderPhoto(photoPicker, photoPreview, photo, index);
       if (durableKind) saveDurableMemo();
       else scheduleSave(`memo-${index}-photo`, photo);
     } catch (error) {
@@ -1652,6 +1717,7 @@ async function connectFirebase() {
   }
 
   try {
+    await loadFirebaseApi();
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
     const db = getFirestore(app);

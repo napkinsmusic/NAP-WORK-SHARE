@@ -740,6 +740,13 @@ body {
     padding-left: 16px;
   }
 
+  .people-board {
+    column-gap: 16px;
+    row-gap: 24px;
+    padding-right: 16px;
+    padding-left: 16px;
+  }
+
   .memo-title { font-size: 23px; }
   .memo-content { font-size: 17px; }
 }

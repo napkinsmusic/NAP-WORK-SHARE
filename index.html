@@ -7,7 +7,7 @@
   <title>NAP Work Sharing</title>
   <link rel="icon" type="image/jpeg" href="./favicon.jpg">
   <link rel="apple-touch-icon" href="./favicon.jpg">
-  <link rel="stylesheet" href="./styles.css?v=20261220u">
+  <link rel="stylesheet" href="./styles.css?v=20261224a">
 </head>
 <body>
   <header class="top-note">
@@ -21,9 +21,9 @@
       <section class="memo person-memo" data-memo="1">
         <div class="name-row">
           <div class="person-icon">
-            <div class="photo-picker" title="누르면 할 일이 열립니다" aria-label="가운데 위 할 일">
+            <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="가운데 위 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="가운데 위 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="">
+              <img class="photo-preview" alt="" src="./person-1.jpg?v=20261224a" decoding="async">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -35,9 +35,9 @@
       <section class="memo person-memo" data-memo="3">
         <div class="name-row">
           <div class="person-icon">
-            <div class="photo-picker" title="누르면 할 일이 열립니다" aria-label="가운데 아래 할 일">
+            <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="가운데 아래 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="가운데 아래 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="">
+              <img class="photo-preview" alt="" src="./person-3.jpg?v=20261224a" decoding="async">
               <span class="photo-placeholder">+</span>
               <p class="name-role"><svg class="crown" viewBox="0 0 16 12" aria-hidden="true"><path fill="currentColor" d="M.8 9.2 2.7 3.4 5.6 6.2 8 .8l2.4 5.4 2.9-2.8L15.2 9.2H.8zM1.4 10.2h13.2v1.1H1.4z"/></svg></p>
             </div>
@@ -52,9 +52,9 @@
       <section class="memo person-memo" data-memo="5">
         <div class="name-row">
           <div class="person-icon">
-            <div class="photo-picker" title="누르면 할 일이 열립니다" aria-label="세 번째 할 일">
+            <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="세 번째 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="세 번째 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="">
+              <img class="photo-preview" alt="" src="./person-5.jpg?v=20261224a" decoding="async">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -66,9 +66,9 @@
       <section class="memo person-memo" data-memo="4">
         <div class="name-row">
           <div class="person-icon">
-            <div class="photo-picker" title="누르면 할 일이 열립니다" aria-label="네 번째 할 일">
+            <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="네 번째 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="네 번째 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="">
+              <img class="photo-preview" alt="" src="./person-4.jpg?v=20261224a" decoding="async">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -80,15 +80,29 @@
       <section class="memo person-memo" data-memo="6">
         <div class="name-row">
           <div class="person-icon">
-            <div class="photo-picker" title="누르면 할 일이 열립니다" aria-label="다섯 번째 할 일">
+            <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="다섯 번째 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="다섯 번째 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="">
+              <img class="photo-preview" alt="" src="./person-6.jpg?v=20261224a" decoding="async">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
           <input class="memo-title" type="text" aria-label="다섯 번째 이름" placeholder="이름" autocomplete="off">
         </div>
         <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="다섯 번째 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
+      </section>
+
+      <section class="memo person-memo" data-memo="7">
+        <div class="name-row">
+          <div class="person-icon">
+            <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="여섯 번째 할 일">
+              <input class="photo-input" type="file" accept="image/*" aria-label="여섯 번째 사진 선택" tabindex="-1">
+              <img class="photo-preview" alt="" src="./person-7.jpg?v=20261224a" decoding="async">
+              <span class="photo-placeholder">+</span>
+            </div>
+          </div>
+          <input class="memo-title" type="text" aria-label="여섯 번째 이름" placeholder="이름" autocomplete="off">
+        </div>
+        <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="여섯 번째 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
       </section>
     </section>
 
@@ -214,6 +228,6 @@
 
   <div id="save-status" class="save-status" role="status" aria-live="polite">연결 중...</div>
   <footer class="production-credit"><span>NAPKINS ARTS PRODUCTION</span></footer>
-  <script type="module" src="./app.js?v=20261221c"></script>
+  <script type="module" src="./app.js?v=20261224a"></script>
 </body>
 </html>
