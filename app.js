@@ -1,6 +1,6 @@
-import { defaultPhotos } from "./default-photos.js?v=20261224f";
+import { defaultPhotos } from "./default-photos.js?v=20261225a";
 import { boardId, firebaseConfig } from "./firebase-config.js";
-import { people } from "./people.js?v=20261224a";
+import { people } from "./people.js?v=20261225a";
 
 let collection;
 let deleteDoc;
@@ -1076,19 +1076,7 @@ function loadDurableStores() {
           store.records[id] = normalizeDurableNote(parsed[id]);
           return;
         }
-        const legacy = readJson(`simple-memo-${id}`, {});
-        const photo = kind === "people" ? readStoredPhoto(id) : "";
-        const title = String(legacy.title || defaultNames[id] || "");
-        const content = String(legacy.contentHtml || "");
-        store.records[id] = {
-          revision: title || content || photo ? 1 : 0,
-          syncedRevision: 0,
-          updatedAt: Date.now(),
-          pending: Boolean(title || content || photo),
-          title,
-          content,
-          photo
-        };
+        store.records[id] = emptyDurableNote();
       });
       persistDurableStore(kind);
     });
@@ -1115,6 +1103,40 @@ function durableNoteUsesImage(imageId) {
 
 function noteIsBlank(value) {
   return !String(value || "").replace(RICH_PREFIX, "").replace(/<br\s*\/?>/gi, "").replace(/&nbsp;/gi, "").trim();
+}
+
+function stashDurableConflict(kind, id, note) {
+  try {
+    localStorage.setItem(`nap-note-conflict-${kind}-${id}`, JSON.stringify({
+      title: note.title || "",
+      content: note.content || "",
+      photo: note.photo || "",
+      revision: note.revision || 0,
+      syncedRevision: note.syncedRevision || 0,
+      savedAt: Date.now()
+    }));
+  } catch (error) {
+    console.error(error);
+  }
+}
+
+function keepRemoteDurableNote(kind, id, remote) {
+  const store = durableStores[kind];
+  const local = store.records[id];
+  if (local && (local.title !== remote.title || local.content !== remote.content || local.photo !== remote.photo)) {
+    stashDurableConflict(kind, id, local);
+  }
+  store.records[id] = {
+    revision: remote.revision,
+    syncedRevision: remote.revision,
+    updatedAt: Date.now(),
+    pending: false,
+    title: remote.title,
+    content: remote.content,
+    photo: remote.photo
+  };
+  persistDurableStore(kind);
+  store.editors[id]?.apply(store.records[id]);
 }
 
 function queueDurableSave(kind, id) {
@@ -1153,28 +1175,35 @@ async function flushDurableSave(kind, id) {
     await runTransaction(durableDb, async (transaction) => {
       const snapshot = await transaction.get(noteRef);
       const remoteRevision = snapshot.exists() ? Math.max(0, Math.round(Number(snapshot.data().revision) || 0)) : 0;
-      const remoteContent = snapshot.exists() ? String(snapshot.data().content || "") : "";
-      if (
-        snapshot.exists()
-        && remoteRevision > outgoing.syncedRevision
-        && noteIsBlank(outgoing.content)
-        && !noteIsBlank(remoteContent)
-      ) {
+      if (snapshot.exists() && remoteRevision !== outgoing.syncedRevision) {
         keptRemote = {
           title: String(snapshot.data().title || ""),
-          content: remoteContent,
+          content: String(snapshot.data().content || ""),
           photo: String(snapshot.data().photo || ""),
           revision: remoteRevision
         };
         savedRevision = -1;
         return;
       }
-      const nextRevision = Math.max(outgoing.revision, remoteRevision + 1);
+      if (snapshot.exists()) {
+        transaction.set(doc(durableDb, "boards", boardId, "noteHistory", `${kind}-${id}-${remoteRevision}`), {
+          kind,
+          id,
+          title: String(snapshot.data().title || ""),
+          content: String(snapshot.data().content || ""),
+          photo: String(snapshot.data().photo || ""),
+          revision: remoteRevision,
+          savedAt: serverTimestamp(),
+          savedBy: durableUid
+        });
+      }
+      const nextRevision = remoteRevision + 1;
       transaction.set(noteRef, {
         title: outgoing.title,
         content: outgoing.content,
         photo: outgoing.photo || "",
         revision: nextRevision,
+        baseRevision: remoteRevision,
         updatedAt: serverTimestamp(),
         updatedBy: durableUid
       });
@@ -1182,18 +1211,8 @@ async function flushDurableSave(kind, id) {
     });
     const current = store.records[id];
     if (savedRevision === -1 && keptRemote) {
-      store.records[id] = {
-        revision: keptRemote.revision,
-        syncedRevision: keptRemote.revision,
-        updatedAt: Date.now(),
-        pending: false,
-        title: keptRemote.title,
-        content: keptRemote.content,
-        photo: keptRemote.photo
-      };
-      persistDurableStore(kind);
-      store.editors[id]?.apply(store.records[id]);
-      setStatus("이전 메모를 유지함", "connected");
+      keepRemoteDurableNote(kind, id, keptRemote);
+      setStatus("최신 메모를 유지함", "connected");
       return;
     }
     if (savedRevision && current.pending && current.updatedAt === outgoing.updatedAt) {
@@ -1235,19 +1254,14 @@ function applyDurableNote(kind, id, remote) {
       local.syncedRevision = remoteRevision;
       local.pending = false;
       persistDurableStore(kind);
+      return;
+    }
+    if (remoteRevision !== local.syncedRevision) {
+      keepRemoteDurableNote(kind, id, { ...remoteNote, revision: remoteRevision });
     }
     return;
   }
-  if (remoteRevision < local.revision) {
-    local.pending = true;
-    persistDurableStore(kind);
-    queueDurableSave(kind, id);
-    return;
-  }
-  if (noteIsBlank(remoteNote.content) && !noteIsBlank(local.content) && remoteRevision <= local.revision) {
-    local.pending = true;
-    persistDurableStore(kind);
-    queueDurableSave(kind, id);
+  if (remoteRevision < local.syncedRevision) {
     return;
   }
   if (
@@ -1297,6 +1311,7 @@ async function seedDurableNote(kind, id) {
       content,
       photo: photo || "",
       revision: 1,
+      baseRevision: 0,
       updatedAt: serverTimestamp(),
       updatedBy: durableUid
     });
