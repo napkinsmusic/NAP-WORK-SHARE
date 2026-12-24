@@ -1,4 +1,4 @@
-import { defaultPhotos } from "./default-photos.js?v=20261224a";
+import { defaultPhotos } from "./default-photos.js?v=20261224b";
 import { boardId, firebaseConfig } from "./firebase-config.js";
 import { people } from "./people.js?v=20261224a";
 
@@ -119,6 +119,9 @@ function registerBinding(fieldId, options) {
 
 function usablePhoto(value, id) {
   const photo = String(value || "").trim();
+  if (String(id) === "7" && (!photo || photo.includes("person-7.jpg"))) {
+    return defaultPhotos["7"] || photo;
+  }
   if (photo) return photo;
   return defaultPhotos[id] || "";
 }
