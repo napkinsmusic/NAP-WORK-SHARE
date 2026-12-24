@@ -1,4 +1,4 @@
-import { defaultPhotos } from "./default-photos.js?v=20261224e";
+import { defaultPhotos } from "./default-photos.js?v=20261224f";
 import { boardId, firebaseConfig } from "./firebase-config.js";
 import { people } from "./people.js?v=20261224a";
 
@@ -119,19 +119,75 @@ function registerBinding(fieldId, options) {
 
 function usablePhoto(value, id) {
   const photo = String(value || "").trim();
-  if (String(id) === "7" && (!photo || photo.includes("person-7.jpg"))) {
-    return defaultPhotos["7"] || photo;
-  }
-  if (photo) return photo;
-  return defaultPhotos[id] || "";
+  const fallback = defaultPhotos[id] || "";
+  if (!photo) return fallback;
+  if (id && photo.includes(`person-${id}.jpg`)) return fallback || photo;
+  return photo;
 }
+
+function photoKey(src) {
+  const value = String(src || "").trim();
+  if (!value || value.startsWith("data:")) return value;
+  try {
+    return new URL(value, location.href).href;
+  } catch {
+    return value;
+  }
+}
+
+const photoRenderIds = new WeakMap();
 
 function renderPhoto(picker, preview, value, id) {
   if (!picker || !preview) return;
-  const src = usablePhoto(value, id || picker.closest(".memo")?.dataset.memo);
-  if (src) preview.src = src;
-  else preview.removeAttribute("src");
-  picker.classList.toggle("has-photo", Boolean(src));
+  const memoId = id || picker.closest(".memo")?.dataset.memo;
+  const src = usablePhoto(value, memoId);
+  const fallback = defaultPhotos[memoId] || "";
+  picker.classList.toggle("has-photo", Boolean(src || fallback));
+  if (!src) {
+    if (fallback) preview.src = fallback;
+    else preview.removeAttribute("src");
+    return;
+  }
+  if (photoKey(preview.getAttribute("src") || preview.src) === photoKey(src)) return;
+
+  const token = (photoRenderIds.get(preview) || 0) + 1;
+  photoRenderIds.set(preview, token);
+  const apply = (nextSrc) => {
+    if (photoRenderIds.get(preview) !== token) return;
+    preview.src = nextSrc;
+    picker.classList.add("has-photo");
+  };
+
+  if (preview.complete && preview.naturalWidth > 0) {
+    const loader = new Image();
+    loader.onload = () => apply(src);
+    loader.onerror = () => {
+      if (fallback && photoKey(src) !== photoKey(fallback)) apply(fallback);
+    };
+    loader.src = src;
+    return;
+  }
+  apply(src);
+}
+
+function bindPhotoFallback(preview, picker, id) {
+  if (!preview || preview.dataset.fallbackBound) return;
+  preview.dataset.fallbackBound = "1";
+  preview.addEventListener("error", () => {
+    const fallback = defaultPhotos[id] || "";
+    const current = preview.getAttribute("src") || "";
+    if (fallback && photoKey(current) !== photoKey(fallback)) {
+      preview.src = fallback;
+      picker?.classList.add("has-photo");
+      return;
+    }
+    if (preview.dataset.retried === "1") return;
+    preview.dataset.retried = "1";
+    const retrySrc = fallback || current;
+    if (!retrySrc) return;
+    preview.src = `${retrySrc}${retrySrc.includes("?") ? "&" : "?"}retry=1`;
+    picker?.classList.add("has-photo");
+  });
 }
 
 function readStoredPhoto(id) {
@@ -920,13 +976,49 @@ dailyText.addEventListener("input", () => {
 fitDailyText();
 window.addEventListener("resize", fitDailyText);
 
+const personOpenPanel = document.getElementById("person-open-panel");
+const personDetailHome = new WeakMap();
+
+function personDetailNodes(memo) {
+  const nameRow = memo.querySelector(".name-row");
+  const nameBlock = memo.querySelector(".name-block");
+  const title = memo.querySelector(".memo-title");
+  const content = memo.querySelector(".memo-content");
+  return {
+    titleHome: nameRow,
+    titleNode: nameBlock || title,
+    content
+  };
+}
+
+function restorePersonDetails(memo) {
+  const home = personDetailHome.get(memo);
+  if (!home?.titleNode || !home.content) return;
+  home.titleHome?.append(home.titleNode);
+  memo.append(home.content);
+  personDetailHome.delete(memo);
+}
+
 function openPerson(memo) {
   const open = !memo.classList.contains("is-open");
   document.querySelectorAll(".person-memo").forEach((item) => {
     const isOpen = open && item === memo;
+    if (!isOpen) restorePersonDetails(item);
     item.classList.toggle("is-open", isOpen);
     item.querySelector(".photo-picker")?.setAttribute("aria-pressed", String(isOpen));
   });
+  if (!personOpenPanel) return;
+  if (!open) {
+    personOpenPanel.replaceChildren();
+    personOpenPanel.hidden = true;
+    return;
+  }
+  const nodes = personDetailNodes(memo);
+  personDetailHome.set(memo, nodes);
+  personOpenPanel.replaceChildren();
+  if (nodes.titleNode) personOpenPanel.append(nodes.titleNode);
+  if (nodes.content) personOpenPanel.append(nodes.content);
+  personOpenPanel.hidden = false;
 }
 
 function durableKindFor(memo) {
@@ -1656,14 +1748,8 @@ document.querySelectorAll(".memo").forEach((memo) => {
     writeStoredPhoto(index, defaultPhotos[index]);
   }
   const savedPhoto = usablePhoto(readStoredPhoto(index), index);
+  bindPhotoFallback(photoPreview, photoPicker, index);
   renderPhoto(photoPicker, photoPreview, savedPhoto, index);
-  photoPreview.addEventListener("error", () => {
-    const fallback = defaultPhotos[index] || "";
-    if (fallback && photoPreview.getAttribute("src") !== fallback) {
-      photoPreview.src = fallback;
-      photoPicker.classList.add("has-photo");
-    }
-  });
   if (memo.classList.contains("person-memo")) {
     let pendingOpen = 0;
     photoPicker.tabIndex = 0;
@@ -1874,6 +1960,16 @@ function setupProjectIcons() {
   const orderKey = "project-icon-order";
   let dragId = "";
   let suppressClick = false;
+
+  board.querySelectorAll(".project-icon img").forEach((img) => {
+    img.addEventListener("error", () => {
+      if (img.dataset.retried === "1") return;
+      img.dataset.retried = "1";
+      const src = img.getAttribute("src") || "";
+      if (!src) return;
+      img.src = `${src}${src.includes("?") ? "&" : "?"}retry=1`;
+    });
+  });
 
   function iconIds() {
     return [...board.querySelectorAll(".project-icon")].map((icon) => icon.dataset.project);

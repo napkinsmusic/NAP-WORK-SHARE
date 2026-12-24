@@ -7,7 +7,19 @@
   <title>NAP Work Sharing</title>
   <link rel="icon" type="image/jpeg" href="./favicon.jpg">
   <link rel="apple-touch-icon" href="./favicon.jpg">
-  <link rel="stylesheet" href="./styles.css?v=20261224e">
+  <link rel="stylesheet" href="./styles.css?v=20261224f">
+  <link rel="preload" as="image" href="./person-1.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./person-3.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./person-5.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./person-4.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./person-6.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./person-7.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./project-yeosu.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./project-darling.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./project-nibural.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./project-gag.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./project-music.jpg?v=20261224f">
+  <link rel="preload" as="image" href="./project-dosie.jpg?v=20261224f">
 </head>
 <body>
   <header class="top-note">
@@ -23,7 +35,7 @@
           <div class="person-icon">
             <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="가운데 위 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="가운데 위 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="" src="./person-1.jpg?v=20261224a" decoding="async">
+              <img class="photo-preview" alt="" src="./person-1.jpg?v=20261224f" width="90" height="90" decoding="sync" fetchpriority="high">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -37,7 +49,7 @@
           <div class="person-icon">
             <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="가운데 아래 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="가운데 아래 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="" src="./person-3.jpg?v=20261224a" decoding="async">
+              <img class="photo-preview" alt="" src="./person-3.jpg?v=20261224f" width="90" height="90" decoding="sync" fetchpriority="high">
               <span class="photo-placeholder">+</span>
               <p class="name-role"><svg class="crown" viewBox="0 0 16 12" aria-hidden="true"><path fill="currentColor" d="M.8 9.2 2.7 3.4 5.6 6.2 8 .8l2.4 5.4 2.9-2.8L15.2 9.2H.8zM1.4 10.2h13.2v1.1H1.4z"/></svg></p>
             </div>
@@ -54,7 +66,7 @@
           <div class="person-icon">
             <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="세 번째 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="세 번째 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="" src="./person-5.jpg?v=20261224a" decoding="async">
+              <img class="photo-preview" alt="" src="./person-5.jpg?v=20261224f" width="90" height="90" decoding="sync" fetchpriority="high">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -68,7 +80,7 @@
           <div class="person-icon">
             <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="네 번째 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="네 번째 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="" src="./person-4.jpg?v=20261224a" decoding="async">
+              <img class="photo-preview" alt="" src="./person-4.jpg?v=20261224f" width="90" height="90" decoding="sync" fetchpriority="high">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -82,7 +94,7 @@
           <div class="person-icon">
             <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="다섯 번째 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="다섯 번째 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="" src="./person-6.jpg?v=20261224a" decoding="async">
+              <img class="photo-preview" alt="" src="./person-6.jpg?v=20261224f" width="90" height="90" decoding="sync" fetchpriority="high">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -96,7 +108,7 @@
           <div class="person-icon">
             <div class="photo-picker has-photo" title="누르면 할 일이 열립니다" aria-label="여섯 번째 할 일">
               <input class="photo-input" type="file" accept="image/*" aria-label="여섯 번째 사진 선택" tabindex="-1">
-              <img class="photo-preview" alt="" src="./person-7.jpg?v=20261224e" decoding="async">
+              <img class="photo-preview" alt="" src="./person-7.jpg?v=20261224f" width="90" height="90" decoding="sync" fetchpriority="high">
               <span class="photo-placeholder">+</span>
             </div>
           </div>
@@ -104,28 +116,29 @@
         </div>
         <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="여섯 번째 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
       </section>
+      <div id="person-open-panel" class="person-open-panel" hidden></div>
     </section>
 
     <section class="memo" data-memo="0">
       <input class="memo-title" type="text" aria-label="왼쪽 메모 제목" placeholder="제목" autocomplete="off">
       <div id="project-icons" class="project-icons" aria-label="프로젝트 아이콘">
         <button type="button" class="project-icon" data-project="p1" draggable="true" aria-pressed="false" aria-label="여수명가">
-          <img src="./project-yeosu.jpg?v=20261220b" alt="여수명가">
+          <img src="./project-yeosu.jpg?v=20261224f" alt="여수명가" width="132" height="78" decoding="async" fetchpriority="high">
         </button>
         <button type="button" class="project-icon" data-project="p2" draggable="true" aria-pressed="false" aria-label="달링하버">
-          <img src="./project-darling.jpg?v=20261220c" alt="달링하버">
+          <img src="./project-darling.jpg?v=20261224f" alt="달링하버" width="132" height="78" decoding="async" fetchpriority="high">
         </button>
         <button type="button" class="project-icon" data-project="p3" draggable="true" aria-pressed="false" aria-label="니부랄">
-          <img src="./project-nibural.jpg?v=20261220e" alt="니부랄">
+          <img src="./project-nibural.jpg?v=20261224f" alt="니부랄" width="132" height="78" decoding="async" fetchpriority="high">
         </button>
         <button type="button" class="project-icon" data-project="p4" draggable="true" aria-pressed="false" aria-label="Napkins Gag">
-          <img src="./project-gag.jpg?v=20261220f" alt="Napkins Gag">
+          <img src="./project-gag.jpg?v=20261224f" alt="Napkins Gag" width="132" height="78" decoding="async" fetchpriority="high">
         </button>
         <button type="button" class="project-icon" data-project="p5" draggable="true" aria-pressed="false" aria-label="Napkins Music">
-          <img src="./project-music.jpg?v=20261220g" alt="Napkins Music">
+          <img src="./project-music.jpg?v=20261224f" alt="Napkins Music" width="132" height="78" decoding="async" fetchpriority="high">
         </button>
         <button type="button" class="project-icon" data-project="p6" draggable="true" aria-pressed="false" aria-label="Dosie">
-          <img src="./project-dosie.jpg?v=20261220h" alt="Dosie">
+          <img src="./project-dosie.jpg?v=20261224f" alt="Dosie" width="132" height="78" decoding="async" fetchpriority="high">
         </button>
       </div>
       <div class="memo-content" contenteditable="true" role="textbox" aria-multiline="true" aria-label="왼쪽 메모 내용" data-placeholder="내용을 입력하세요" spellcheck="true"></div>
@@ -228,6 +241,6 @@
 
   <div id="save-status" class="save-status" role="status" aria-live="polite">연결 중...</div>
   <footer class="production-credit"><span>NAPKINS ARTS PRODUCTION</span></footer>
-  <script type="module" src="./app.js?v=20261224e"></script>
+  <script type="module" src="./app.js?v=20261224f"></script>
 </body>
 </html>

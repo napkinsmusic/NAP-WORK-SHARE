@@ -3,6 +3,7 @@ import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/1
 import { doc, getFirestore, onSnapshot } from "https://www.gstatic.com/firebasejs/13.1.0/firebase-firestore.js";
 import { boardId, firebaseConfig } from "./firebase-config.js";
 import { people } from "./people.js?v=20261224a";
+import { defaultPhotos } from "./default-photos.js?v=20261224f";
 
 const popupId = new URLSearchParams(location.search).get("id") || "";
 const root = document.getElementById("popup");
@@ -66,10 +67,17 @@ function render() {
   avatar.className = "avatar";
   const normalized = personTitle.trim().toLowerCase();
   avatar.classList.toggle("is-ring", normalized === "shimizu" || normalized === "시미즈");
-  if (personPhoto.startsWith("data:image/")) {
+  const photo = personPhoto.startsWith("data:image/")
+    ? personPhoto
+    : (defaultPhotos[item.person] || personPhoto);
+  if (photo) {
     const image = document.createElement("img");
     image.alt = "";
-    image.src = personPhoto;
+    image.src = photo;
+    image.addEventListener("error", () => {
+      const fallback = defaultPhotos[item.person] || "";
+      if (fallback && image.getAttribute("src") !== fallback) image.src = fallback;
+    });
     avatar.append(image);
   } else {
     avatar.textContent = personTitle.trim().slice(0, 1) || "·";
