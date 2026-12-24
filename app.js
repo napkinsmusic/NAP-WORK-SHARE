@@ -45,6 +45,7 @@ let durableDb = null;
 let durableUid = "";
 const durableWriteTimers = new Map();
 const durableWriting = new Set();
+const durableInflight = new Map();
 const RICH_PREFIX = "<!--nap-rich-->";
 const defaultNames = {
   4: "JUNSANG",
@@ -1204,6 +1205,7 @@ async function flushDurableSave(kind, id) {
         }
       }
       const nextRevision = remoteRevision + 1;
+      durableInflight.set(key, nextRevision);
       transaction.set(noteRef, {
         title: outgoing.title,
         content: outgoing.content,
@@ -1220,6 +1222,10 @@ async function flushDurableSave(kind, id) {
       keepRemoteDurableNote(kind, id, keptRemote);
       setStatus("최신 메모를 유지함", "connected");
       return;
+    }
+    if (savedRevision > 0) {
+      current.syncedRevision = savedRevision;
+      if (current.revision < savedRevision) current.revision = savedRevision;
     }
     if (savedRevision && current.pending && current.updatedAt === outgoing.updatedAt) {
       current.revision = savedRevision;
@@ -1253,6 +1259,7 @@ async function flushDurableSave(kind, id) {
     durableWriteTimers.set(key, setTimeout(() => flushDurableSave(kind, id), 2000));
   } finally {
     durableWriting.delete(key);
+    durableInflight.delete(key);
   }
 }
 
@@ -1276,6 +1283,12 @@ function applyDurableNote(kind, id, remote) {
       local.revision = remoteRevision;
       local.syncedRevision = remoteRevision;
       local.pending = false;
+      persistDurableStore(kind);
+      return;
+    }
+    if (remoteRevision === durableInflight.get(`${kind}:${id}`) && remote.updatedBy === durableUid) {
+      local.syncedRevision = remoteRevision;
+      if (local.revision < remoteRevision) local.revision = remoteRevision;
       persistDurableStore(kind);
       return;
     }
