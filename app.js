@@ -46,6 +46,7 @@ let durableUid = "";
 const durableWriteTimers = new Map();
 const durableWriting = new Set();
 const durableInflight = new Map();
+const durableDeferTimers = new Map();
 const RICH_PREFIX = "<!--nap-rich-->";
 const defaultNames = {
   4: "JUNSANG",
@@ -1036,7 +1037,16 @@ function emptyDurableNote() {
     pending: false,
     title: "",
     content: "",
-    photo: ""
+    photo: "",
+    base: null
+  };
+}
+
+function noteFields(note) {
+  return {
+    title: String(note?.title || ""),
+    content: String(note?.content || ""),
+    photo: String(note?.photo || "")
   };
 }
 
@@ -1050,6 +1060,7 @@ function normalizeDurableNote(raw) {
   note.title = String(raw.title || "");
   note.content = String(raw.content || "");
   note.photo = String(raw.photo || "");
+  note.base = raw.base && typeof raw.base === "object" ? noteFields(raw.base) : null;
   return note;
 }
 
@@ -1123,20 +1134,44 @@ function stashDurableConflict(kind, id, note) {
   }
 }
 
+function mergeDurableFields(base, local, remote) {
+  if (!base) return null;
+  const merged = {};
+  for (const field of ["title", "content", "photo"]) {
+    if (local[field] === base[field] || local[field] === remote[field]) merged[field] = remote[field];
+    else if (remote[field] === base[field]) merged[field] = local[field];
+    else return null;
+  }
+  return merged;
+}
+
+function backupDurableConflict(kind, id, note) {
+  if (!durableDb || !durableUid) return;
+  const entryId = `${kind}-${id}-conflict-${Date.now()}-${durableUid.slice(0, 6)}`;
+  setDoc(doc(durableDb, "boards", boardId, "noteHistory", entryId), {
+    kind,
+    id,
+    ...noteFields(note),
+    revision: Math.max(1, note.syncedRevision || 0),
+    savedAt: serverTimestamp(),
+    savedBy: durableUid
+  }).catch((error) => console.error(error));
+}
+
 function keepRemoteDurableNote(kind, id, remote) {
   const store = durableStores[kind];
   const local = store.records[id];
-  if (local && (local.title !== remote.title || local.content !== remote.content || local.photo !== remote.photo)) {
+  if (local?.pending && (local.title !== remote.title || local.content !== remote.content || local.photo !== remote.photo)) {
     stashDurableConflict(kind, id, local);
+    backupDurableConflict(kind, id, local);
   }
   store.records[id] = {
     revision: remote.revision,
     syncedRevision: remote.revision,
     updatedAt: Date.now(),
     pending: false,
-    title: remote.title,
-    content: remote.content,
-    photo: remote.photo
+    ...noteFields(remote),
+    base: noteFields(remote)
   };
   persistDurableStore(kind);
   store.editors[id]?.apply(store.records[id]);
@@ -1175,18 +1210,22 @@ async function flushDurableSave(kind, id) {
   try {
     let savedRevision = 0;
     let keptRemote = null;
+    let written = null;
     await runTransaction(durableDb, async (transaction) => {
+      savedRevision = 0;
+      keptRemote = null;
+      written = noteFields(outgoing);
       const snapshot = await transaction.get(noteRef);
       const remoteRevision = snapshot.exists() ? Math.max(0, Math.round(Number(snapshot.data().revision) || 0)) : 0;
       if (snapshot.exists() && remoteRevision !== outgoing.syncedRevision) {
-        keptRemote = {
-          title: String(snapshot.data().title || ""),
-          content: String(snapshot.data().content || ""),
-          photo: String(snapshot.data().photo || ""),
-          revision: remoteRevision
-        };
-        savedRevision = -1;
-        return;
+        const remote = noteFields(snapshot.data());
+        const merged = mergeDurableFields(outgoing.base, noteFields(outgoing), remote);
+        if (!merged || remoteRevision < outgoing.syncedRevision) {
+          keptRemote = { ...remote, revision: remoteRevision };
+          savedRevision = -1;
+          return;
+        }
+        written = merged;
       }
       if (snapshot.exists() && remoteRevision > 0) {
         const historyRef = doc(durableDb, "boards", boardId, "noteHistory", `${kind}-${id}-${remoteRevision}`);
@@ -1207,9 +1246,7 @@ async function flushDurableSave(kind, id) {
       const nextRevision = remoteRevision + 1;
       durableInflight.set(key, nextRevision);
       transaction.set(noteRef, {
-        title: outgoing.title,
-        content: outgoing.content,
-        photo: outgoing.photo || "",
+        ...written,
         revision: nextRevision,
         baseRevision: remoteRevision,
         updatedAt: serverTimestamp(),
@@ -1226,6 +1263,16 @@ async function flushDurableSave(kind, id) {
     if (savedRevision > 0) {
       current.syncedRevision = savedRevision;
       if (current.revision < savedRevision) current.revision = savedRevision;
+      current.base = { ...written };
+      let mergedIn = false;
+      ["title", "content", "photo"].forEach((field) => {
+        if (written[field] !== outgoing[field] && current[field] === outgoing[field]) {
+          current[field] = written[field];
+          mergedIn = true;
+        }
+      });
+      persistDurableStore(kind);
+      if (mergedIn) store.editors[id]?.apply(current);
     }
     if (savedRevision && current.pending && current.updatedAt === outgoing.updatedAt) {
       current.revision = savedRevision;
@@ -1282,19 +1329,19 @@ function applyDurableNote(kind, id, remote) {
     ) {
       local.revision = remoteRevision;
       local.syncedRevision = remoteRevision;
+      local.base = { ...remoteNote };
       local.pending = false;
       persistDurableStore(kind);
       return;
     }
     if (remoteRevision === durableInflight.get(`${kind}:${id}`) && remote.updatedBy === durableUid) {
       local.syncedRevision = remoteRevision;
+      local.base = { ...remoteNote };
       if (local.revision < remoteRevision) local.revision = remoteRevision;
       persistDurableStore(kind);
       return;
     }
-    if (remoteRevision !== local.syncedRevision) {
-      keepRemoteDurableNote(kind, id, { ...remoteNote, revision: remoteRevision });
-    }
+    if (remoteRevision !== local.syncedRevision) queueDurableSave(kind, id);
     return;
   }
   if (remoteRevision < local.syncedRevision) {
@@ -1307,10 +1354,15 @@ function applyDurableNote(kind, id, remote) {
     && remoteNote.photo === local.photo
   ) {
     local.syncedRevision = remoteRevision;
+    local.base = { ...remoteNote };
     persistDurableStore(kind);
     return;
   }
-  if (editor?.isEditing()) return;
+  if (editor?.isEditing()) {
+    clearTimeout(durableDeferTimers.get(`${kind}:${id}`));
+    durableDeferTimers.set(`${kind}:${id}`, setTimeout(() => applyDurableNote(kind, id, remote), 2000));
+    return;
+  }
   store.records[id] = {
     revision: Math.max(remoteRevision, local.revision),
     syncedRevision: remoteRevision,
@@ -1318,7 +1370,8 @@ function applyDurableNote(kind, id, remote) {
     pending: false,
     title: remoteNote.title,
     content: remoteNote.content,
-    photo: remoteNote.photo || local.photo || (kind === "people" ? (defaultPhotos[id] || "") : "")
+    photo: remoteNote.photo || local.photo || (kind === "people" ? (defaultPhotos[id] || "") : ""),
+    base: { ...remoteNote }
   };
   persistDurableStore(kind);
   editor?.apply(store.records[id]);
@@ -1412,7 +1465,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
   } else {
     content.dataset.placeholder = "메모를 불러오는 중";
   }
-  let knownImageIds = getImageIds(content);
+  let lastLocalInput = 0;
   let resizeState = null;
 
   function saveLocalMemo() {
@@ -1434,12 +1487,13 @@ document.querySelectorAll(".memo").forEach((memo) => {
 
   if (durableKind) {
     durableStores[durableKind].editors[index] = {
-      isEditing: () => document.activeElement === title || document.activeElement === content,
+      isEditing: () => (document.activeElement === title || document.activeElement === content)
+        && Date.now() - lastLocalInput < 2000,
       apply: (note) => {
-        title.value = personName(note.title || defaultNames[index] || "");
-        setEditorValue(content, note.content || "");
+        const nextTitle = personName(note.title || defaultNames[index] || "");
+        if (title.value !== nextTitle) title.value = nextTitle;
+        if (getEditorValue(content) !== (note.content || "")) setEditorValue(content, note.content || "");
         content.dataset.placeholder = "내용을 입력하세요";
-        knownImageIds = getImageIds(content);
         saveLocalMemo();
         syncStoryRing();
         if (photoPicker) {
@@ -1472,7 +1526,6 @@ document.querySelectorAll(".memo").forEach((memo) => {
       const apply = options?.force || document.activeElement !== content;
       if (apply) {
         setEditorValue(content, value);
-        knownImageIds = getImageIds(content);
         content.dataset.placeholder = "내용을 입력하세요";
       }
       saveLocalMemo();
@@ -1487,6 +1540,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
       title.value = next;
       if (caret != null) title.setSelectionRange(caret, caret);
     }
+    lastLocalInput = Date.now();
     saveLocalMemo();
     syncStoryRing();
     if (durableKind) saveDurableMemo();
@@ -1617,11 +1671,7 @@ document.querySelectorAll(".memo").forEach((memo) => {
     }
     if (adoptingImages || content.querySelector("img:not([data-image-id])")) return;
 
-    const currentImageIds = getImageIds(content);
-    for (const imageId of knownImageIds) {
-      if (!currentImageIds.has(imageId)) deleteSharedImage?.(imageId);
-    }
-    knownImageIds = currentImageIds;
+    lastLocalInput = Date.now();
     saveLocalMemo();
     if (durableKind) saveDurableMemo();
     else scheduleSave(`memo-${index}-content`, getEditorValue(content));
@@ -1863,12 +1913,11 @@ async function connectFirebase() {
     };
 
     deleteSharedImage = async (imageId) => {
-      imageCache.delete(imageId);
       try {
         await deleteDoc(doc(imagesRef, imageId));
+        imageCache.delete(imageId);
       } catch (error) {
-        console.error(error);
-        setStatus("이미지 삭제 실패", "error");
+        if (error?.code !== "permission-denied") console.error(error);
       }
     };
 
@@ -1896,7 +1945,6 @@ async function connectFirebase() {
           if (imageIsExpired(createdAt) && !durableNoteUsesImage(change.doc.id)) {
             expiredImageIds.add(change.doc.id);
             deleteSharedImage(change.doc.id);
-            continue;
           }
           const dataUrl = String(imageData.dataUrl || "");
           if (dataUrl) imageCache.set(change.doc.id, dataUrl);
