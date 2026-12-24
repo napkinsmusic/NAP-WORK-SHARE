@@ -1,4 +1,4 @@
-import { defaultPhotos } from "./default-photos.js?v=20261224c";
+import { defaultPhotos } from "./default-photos.js?v=20261224d";
 import { boardId, firebaseConfig } from "./firebase-config.js";
 import { people } from "./people.js?v=20261224a";
 
