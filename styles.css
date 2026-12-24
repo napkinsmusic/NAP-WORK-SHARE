@@ -504,9 +504,14 @@ body {
 
 .photo-picker.has-photo img { display: block; }
 .photo-picker.has-photo .photo-placeholder { display: none; }
+.person-memo[data-memo="7"] .photo-picker {
+  overflow: hidden;
+  background-size: 115%;
+}
 .person-memo[data-memo="7"] .photo-picker img {
   object-fit: contain;
   background: #e6d3c0;
+  transform: scale(1.15);
 }
 .photo-placeholder { font-size: 20px; line-height: 1; }
 
