@@ -4,5 +4,5 @@ export const defaultPhotos = {
   "4": "./person-4.jpg?v=20261224a",
   "5": "./person-5.jpg?v=20261224a",
   "6": "./person-6.jpg?v=20261224a",
-  "7": "./person-7.jpg?v=20261224b"
+  "7": "./person-7.jpg?v=20261224c"
 };
