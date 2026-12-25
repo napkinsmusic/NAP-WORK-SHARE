@@ -704,6 +704,30 @@ body {
   .memos > .memo:not(:last-child) {
     border-right: 1px solid var(--line);
   }
+
+  .people-board {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-content: stretch;
+    justify-items: stretch;
+    column-gap: clamp(16px, 1.8vw, 28px);
+  }
+
+  .person-memo .photo-picker {
+    width: min(100%, 128px);
+  }
+
+  .project-icons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 14px 16px;
+  }
+
+  .project-icon {
+    width: 100%;
+    height: auto;
+    aspect-ratio: 451 / 266;
+  }
 }
 
 @media (max-width: 900px) {
