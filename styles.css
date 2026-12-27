@@ -554,7 +554,7 @@ body {
 .memo-content a,
 .memo-content a:visited {
   color: #8fffc1;
-  font-size: calc(1em / 3);
+  font-size: 0.7em;
   line-height: 1.45;
   text-decoration: underline;
   text-underline-offset: .16em;
